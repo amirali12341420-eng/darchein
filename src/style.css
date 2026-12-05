@@ -677,6 +677,13 @@ body { padding: 0; display: block; min-block-size: 100svh; background: #d9cfbb; 
 .need-ring:not([data-low]) .ring-value { display: none; }
 .room-hud .hud-start { display: flex; flex-direction: column; align-items: flex-end; gap: 0.45rem; pointer-events: auto; }
 .camera-button { inline-size: 2.75rem; block-size: 2.75rem; position: static; }
+.camera-button.gift-photo {
+  outline: 2px solid var(--honey);
+  outline-offset: 3px;
+  animation: gift-photo 900ms ease-in-out infinite alternate;
+}
+@keyframes gift-photo { to { outline-offset: 6px; } }
+@media (prefers-reduced-motion: reduce) { .camera-button.gift-photo { animation: none; } }
 
 /* speech and narration */
 .pet-line { inset: calc(env(safe-area-inset-top) + 8.4rem) 0.8rem auto; border-radius: 1rem; background: #fffaf0f2; color: var(--ink); box-shadow: 0 3px 12px #422b2333; font-size: 0.92rem; z-index: 5; }

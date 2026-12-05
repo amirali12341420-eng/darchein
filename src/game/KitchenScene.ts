@@ -15,6 +15,8 @@ import bath from './bath.json';
 import health from './health.json';
 import shopArt from './shop.json';
 import type { PetState, Tease } from './feeding';
+import type { GiftKind } from './gift';
+import giftFlower from '../../assets/objects/gifts/flower.webp';
 
 export const roomSize = { width: 720, height: 900 };
 /** How much wall shows above the room on a tall phone screen; the game view is the room plus this strip. */
@@ -133,6 +135,7 @@ export class KitchenScene extends Phaser.Scene {
   private holdingSponge = false;
   /** A prop that follows her palm: the thermometer or the medicine bottle. */
   private handProp!: Phaser.GameObjects.Image;
+  private giftInHand?: Phaser.GameObjects.Image;
   private handPropOffset = { x: 0, y: 0 };
   private wand!: Phaser.GameObjects.Image;
   private plant!: Phaser.GameObjects.Image;
@@ -175,6 +178,7 @@ export class KitchenScene extends Phaser.Scene {
     this.load.spritesheet(walkKey, feedingAssets.kittenWalk, { frameWidth: motionFrameSize, frameHeight: motionFrameSize });
     this.load.spritesheet('bowls', feedingAssets.bowls, { frameWidth: 256, frameHeight: 256 });
     this.load.image('yarn-ball', feedingAssets.yarnBall);
+    this.load.image('gift-flower', giftFlower);
     this.load.spritesheet(playKey, feedingAssets.kittenPlay, { frameWidth: play.cell.width, frameHeight: play.cell.height });
     this.load.spritesheet(guessKey, feedingAssets.kittenGuess, { frameWidth: guessArt.cell.width, frameHeight: guessArt.cell.height });
     this.load.spritesheet('fish', feedingAssets.fish, { frameWidth: 192, frameHeight: 192 });
@@ -315,6 +319,10 @@ export class KitchenScene extends Phaser.Scene {
     if (this.handProp.visible) {
       const palm = this.owner.palm();
       this.handProp.setPosition(palm.x + this.handPropOffset.x, palm.y + this.handPropOffset.y);
+    }
+    if (this.giftInHand) {
+      const { x, y } = this.owner.palm();
+      this.giftInHand.setPosition(x, y);
     }
     if (this.asleep && !this.still) {
       // slow sleeping breaths, and a little "z" now and then
@@ -756,6 +764,58 @@ export class KitchenScene extends Phaser.Scene {
 
   private showGuessPose(name: keyof typeof guessArt.frames, fade: number) {
     this.kittenRig.usePlate(this, guessKey, guessArt.frames[name], guessArt.crop, guessArt.scale, fade);
+  }
+
+  // Gift: bring the seated kitten within reach, then hand the same prop from her paw to the owner.
+  async presentGift(kind: GiftKind, reducedMotion: boolean, onHandover: () => (() => void) | undefined) {
+    const { owner, kittenRig: kitten } = this;
+    const seat = { x: 329, y: floorY - 2 };
+    if (!reducedMotion) {
+      await this.walkTo(seat.x + pawOffset.right, seat.y);
+    }
+    this.sitAt(seat);
+    this.ghost.setVisible(false);
+    const flower = kind === 'flower';
+    const grip = kitten.bodyPoint(guessArt.crop.x + 290 / guessArt.scale, guessArt.crop.y + 236 / guessArt.scale);
+    const prop = this.add.image(grip.x, grip.y, flower ? 'gift-flower' : this.ball.texture.key).setDepth(3);
+    this.showGuessPose(flower ? 'right-flower' : 'right-empty', 0);
+    if (flower) {
+      prop.setOrigin(12 / 56, 74 / 78).setScale(kitten.root.scaleX / guessArt.scale).setVisible(false);
+    } else {
+      this.ball.setVisible(false);
+      this.ballShadow.setVisible(false);
+      prop.setOrigin(0.5, 0.8).setDisplaySize(36, 36);
+    }
+
+    let closePhoto: (() => void) | undefined;
+    try {
+      if (!reducedMotion) {
+        await this.wait(420);
+        await this.moveArm(owner.reach(grip, -28), 600);
+      } else {
+        Object.assign(owner.arm, owner.reach(grip, -28));
+      }
+      this.showGuessPose('right-empty', 0);
+      const palm = owner.palm();
+      prop.setPosition(palm.x, palm.y).setVisible(true);
+      this.giftInHand = prop;
+      owner.joy = true;
+      closePhoto = onHandover();
+      await this.wait(4200);
+    } finally {
+      closePhoto?.();
+      prop.destroy();
+      this.giftInHand = undefined;
+      owner.joy = false;
+      if (!flower) {
+        this.ball.setVisible(true);
+        this.ballShadow.setVisible(true);
+      }
+      kitten.usePlate(this, null);
+      if (reducedMotion) Object.assign(owner.arm, restingArm);
+      else await this.moveArm(restingArm, 430);
+      await this.goHome(reducedMotion);
+    }
   }
 
   /** Which closed paw a tap is nearest to, if it lands on the kitten's chest at all. */
