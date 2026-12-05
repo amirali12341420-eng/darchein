@@ -20,7 +20,8 @@ import { grow, growthPoints, growthProgress, growthStages, stageOf, type GrowthA
 import { collectGift, giftRules, giftText, loadGift, nextGift, recordGiftCare, type GiftKind } from './game/gift';
 import { canLapNap, lapNapCaption, lapNapDuration, recordLapNap, refillLapNapEnergy } from './game/lap-nap';
 import { addXp, countPet, daysTogether, levelReward, loadLevel, xpFor, xpToNext } from './game/level';
-import { addPhoto, albumLimit, deletePhoto, framePhoto, listPhotos, type Photo } from './game/album';
+import { addPhoto, albumLimit, deletePhoto, firstGrowthPhoto, framePhoto, listPhotos, savePhoto, type Photo } from './game/album';
+import { growthAlbumText, growthCard, loadPendingGrowthPhotos, storePendingGrowthPhotos } from './game/growth-album';
 import { chime, chomp, click, coin, meow, miss as missSound, pauseSound, purr, setSound, shutter, soundOn, splash, unlockSound } from './game/sound';
 import './style.css';
 
@@ -889,6 +890,9 @@ const albumDialog = document.querySelector<HTMLDialogElement>('#album')!;
 const albumGrid = document.querySelector<HTMLElement>('#album-grid')!;
 const albumCount = document.querySelector<HTMLElement>('#album-count')!;
 const albumEmpty = document.querySelector<HTMLElement>('#album-empty')!;
+const growthCompare = document.querySelector<HTMLButtonElement>('#growth-compare')!;
+const growthAlbumStatus = document.querySelector<HTMLElement>('#growth-album-status')!;
+growthCompare.textContent = growthAlbumText.title;
 const photoView = document.querySelector<HTMLDialogElement>('#photo-view')!;
 const photoImage = document.querySelector<HTMLImageElement>('#photo-image')!;
 const photoCaption = document.querySelector<HTMLElement>('#photo-caption')!;
@@ -896,6 +900,41 @@ const photoShare = document.querySelector<HTMLButtonElement>('#photo-share')!;
 const photoDelete = document.querySelector<HTMLButtonElement>('#photo-delete')!;
 let photoUrls: string[] = [];
 let shownPhoto: Photo | null = null;
+let hasFirstGrowthPhoto = false;
+let savingGrowthPhoto = false;
+let growthAlbumFull = false;
+const pendingGrowthPhotos = loadPendingGrowthPhotos();
+
+async function saveGrowthPhotos() {
+  if (!ready || busy || shelf || savingGrowthPhoto || growthAlbumFull || state.asleep || document.hidden
+    || document.querySelector('dialog[open]') || tutorialOpen()) return;
+  if (hasFirstGrowthPhoto && pendingGrowthPhotos.size === 0) return;
+  const scene = document.querySelector<HTMLCanvasElement>('#room-view canvas');
+  if (!scene) return;
+  savingGrowthPhoto = true;
+  try {
+    if (!hasFirstGrowthPhoto) {
+      const first = await firstGrowthPhoto(await framePhoto(scene, petName, growthAlbumText.first), growthAlbumText.first);
+      hasFirstGrowthPhoto = Boolean(first);
+      if (!first) { growthAlbumFull = true; return; }
+    }
+    if (busy || shelf || state.asleep || document.hidden || document.querySelector('dialog[open]') || tutorialOpen()) return;
+    for (const stage of pendingGrowthPhotos) {
+      const caption = growthStages[stage]!.name;
+      const photo = await savePhoto(await framePhoto(scene, petName, caption), caption, { stage });
+      if (!photo) { growthAlbumFull = true; break; }
+      pendingGrowthPhotos.delete(stage);
+      storePendingGrowthPhotos(pendingGrowthPhotos);
+      if (busy || document.hidden || document.querySelector('dialog[open]')) break;
+    }
+  } catch {
+    // The local album can become available again after it is reopened.
+    growthAlbumFull = true;
+  } finally {
+    savingGrowthPhoto = false;
+  }
+}
+window.setInterval(() => void saveGrowthPhotos(), 1000);
 
 async function takePhoto(caption = '', automatic = false, photoLine?: string) {
   const scene = document.querySelector<HTMLCanvasElement>('#room-view canvas');
@@ -929,13 +968,15 @@ cameraButton.addEventListener('click', () => {
 });
 
 
-async function renderAlbum() {
+async function renderAlbum(openId?: number) {
   for (const url of photoUrls) URL.revokeObjectURL(url);
   photoUrls = [];
   const photos = await listPhotos().catch(() => [] as Photo[]);
+  let newPhoto: { photo: Photo; url: string } | undefined;
   albumGrid.replaceChildren(...photos.map((photo) => {
     const url = URL.createObjectURL(photo.image);
     photoUrls.push(url);
+    if (photo.id === openId) newPhoto = { photo, url };
     const button = document.createElement('button');
     button.type = 'button';
     button.setAttribute('aria-label', photo.caption || 'عکس');
@@ -948,6 +989,8 @@ async function renderAlbum() {
   }));
   albumCount.textContent = `${numberFormat.format(photos.length)} عکس`;
   albumEmpty.hidden = photos.length > 0;
+  growthCompare.disabled = photos.length >= albumLimit;
+  if (newPhoto && albumDialog.open) openPhoto(newPhoto.photo, newPhoto.url);
 }
 
 function openPhoto(photo: Photo, url: string) {
@@ -960,8 +1003,31 @@ function openPhoto(photo: Photo, url: string) {
 }
 
 albumButton.addEventListener('click', () => {
+  growthAlbumFull = false;
+  growthAlbumStatus.hidden = true;
   void renderAlbum();
   albumDialog.showModal();
+});
+growthCompare.addEventListener('click', async () => {
+  const scene = document.querySelector<HTMLCanvasElement>('#room-view canvas');
+  if (!scene || !ready || growthCompare.disabled) return;
+  growthCompare.disabled = true;
+  growthAlbumStatus.hidden = true;
+  const time = Date.now();
+  const name = petName;
+  const stage = growthStages[stageOf(growthPoints())]!.name;
+  try {
+    const snapshot = await framePhoto(scene, name, '');
+    const first = await firstGrowthPhoto(snapshot, growthAlbumText.first);
+    const image = first && await growthCard(first, { image: snapshot, time }, name, daysTogether(time), stage);
+    const saved = image && await savePhoto(image, growthAlbumText.title, { kind: 'comparison' }, time);
+    if (!saved) throw new Error('Album full');
+    await renderAlbum(saved.id);
+  } catch {
+    growthAlbumStatus.textContent = 'عکس ذخیره نشد. دوباره امتحان کن.';
+    growthAlbumStatus.hidden = false;
+    await renderAlbum();
+  }
 });
 document.querySelector<HTMLButtonElement>('#album-close')!.addEventListener('click', () => albumDialog.close());
 albumDialog.addEventListener('click', (event) => { if (event.target === albumDialog) albumDialog.close(); });
@@ -970,14 +1036,16 @@ photoView.addEventListener('click', (event) => { if (event.target === photoView)
 
 photoShare.addEventListener('click', async () => {
   if (!shownPhoto) return;
-  const file = new File([shownPhoto.image], `darchein-${shownPhoto.id}.jpg`, { type: 'image/jpeg' });
+  const type = shownPhoto.image.type || 'image/jpeg';
+  const extension = type === 'image/png' ? 'png' : 'jpg';
+  const file = new File([shownPhoto.image], `darchein-${shownPhoto.id}.${extension}`, { type });
   try {
     if (navigator.canShare?.({ files: [file] })) {
       await navigator.share({ files: [file], title: petName });
       return;
     }
-  } catch {
-    return;
+  } catch (error) {
+    if (error instanceof DOMException && error.name === 'AbortError') return;
   }
   // no share sheet: download it (on iPhone this opens the photo, where a long press saves it)
   const link = document.createElement('a');
@@ -994,7 +1062,10 @@ photoDelete.addEventListener('click', async () => {
     photoDelete.textContent = 'مطمئنی؟ پاکش کن';
     return;
   }
+  const deletedStage = shownPhoto.stage;
   await deletePhoto(shownPhoto.id).catch(() => undefined);
+  growthAlbumFull = false;
+  if (deletedStage === 0) hasFirstGrowthPhoto = false;
   photoView.close();
   void renderAlbum();
 });
@@ -1771,6 +1842,8 @@ function growUp(action: GrowthAction) {
   if (!result.grew) return;
   const stage = growthStages[result.stage]!;
   kitchen.setGrowth(stage.size, !reduceMotion.matches);
+  pendingGrowthPhotos.add(result.stage);
+  storePendingGrowthPhotos(pendingGrowthPhotos);
   state = progress(count(state, 'grown'));
   savePet(state);
   chime();
