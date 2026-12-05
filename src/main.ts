@@ -2,7 +2,7 @@ import Phaser from 'phaser';
 import '@fontsource/vazirmatn/arabic-400.css';
 import '@fontsource/vazirmatn/arabic-600.css';
 import '@fontsource/vazirmatn/arabic-800.css';
-import { KitchenScene, roomSize } from './game/KitchenScene';
+import { KitchenScene, viewSize } from './game/KitchenScene';
 import { feedingAssets } from './game/feeding-assets';
 import { lines, pick } from './game/dialogue';
 import { bathe, catchUp, foods, teasePet, giveMedicine, isSick, temperature, loadPet, offerFood, playBall, putToSleep, savePet, strokePet, wakeUp, type Food } from './game/feeding';
@@ -13,6 +13,7 @@ import { canPlay, coinsPerHit, finishGame, guess, nextRound, rounds, startGame, 
 import { dailyView, recordDaily, streakCap, streakStep, type DailyAction } from './game/daily';
 import { canPlayGame, finishGame as finishMiniGame, games, type GameName } from './game/minigames';
 import { maxSeconds as voiceSeconds, playAsKitten, startRecording, type Recording } from './game/voice';
+import { addXp, countPet, daysTogether, levelReward, loadLevel, xpFor, xpToNext } from './game/level';
 import { addPhoto, albumLimit, deletePhoto, framePhoto, listPhotos, type Photo } from './game/album';
 import { chime, chomp, click, coin, meow, miss as missSound, pauseSound, purr, setSound, shutter, soundOn, splash, unlockSound } from './game/sound';
 import './style.css';
@@ -28,6 +29,16 @@ const energyValue = document.querySelector<HTMLElement>('#energy-value')!;
 const roomTabs = [...document.querySelectorAll<HTMLButtonElement>('.room-tab')];
 const sleepTray = document.querySelector<HTMLElement>('.sleep-tray')!;
 const foodTray = document.querySelector<HTMLElement>('.food-tray')!;
+const playShelf = document.querySelector<HTMLElement>('#play-shelf')!;
+const foodToggle = document.querySelector<HTMLButtonElement>('#food-toggle')!;
+const playToggle = document.querySelector<HTMLButtonElement>('#play-toggle')!;
+const kitchenDock = document.querySelector<HTMLElement>('.dock-kitchen')!;
+const needRings = [...document.querySelectorAll<HTMLButtonElement>('.need-ring')];
+const tasksDot = document.querySelector<HTMLElement>('#tasks-dot')!;
+const levelNumber = document.querySelector<HTMLElement>('#level-number')!;
+const xpFill = document.querySelector<HTMLElement>('#xp-fill')!;
+/** Which shelf is open above the dock in the kitchen: food or play. */
+let shelf: 'food' | 'play' | null = null;
 const sleepButton = document.querySelector<HTMLButtonElement>('#sleep-button')!;
 const bathTray = document.querySelector<HTMLElement>('.bath-tray')!;
 const bathButton = document.querySelector<HTMLButtonElement>('#bath-button')!;
@@ -102,7 +113,7 @@ function speak(text: string) {
 function showName() {
   for (const element of document.querySelectorAll('.pet-name')) element.textContent = petName;
   document.title = `خونهٔ ${petName}`;
-  sleepLabel.textContent = (state.asleep ? 'بیدار کردن دارچین' : 'خوابوندن دارچین').replaceAll(defaultName, petName);
+  sleepLabel.textContent = state.asleep ? 'بیدار کردن' : 'خوابوندن';
 }
 let ready = false;
 let busy = false;
@@ -153,7 +164,20 @@ function renderPet() {
   showName();
   gameRoom.dataset.room = room;
   sleepTray.hidden = room !== 'bedroom';
-  foodTray.hidden = room !== 'kitchen';
+  kitchenDock.hidden = room !== 'kitchen';
+  if (room !== 'kitchen') shelf = null;
+  foodTray.hidden = shelf !== 'food';
+  playShelf.hidden = shelf !== 'play';
+  foodToggle.setAttribute('aria-expanded', String(shelf === 'food'));
+  playToggle.setAttribute('aria-expanded', String(shelf === 'play'));
+  const needs: Record<string, number> = { food: state.fullness, energy: state.energy, clean: state.clean, health: state.health };
+  for (const ring of needRings) {
+    const value = needs[ring.dataset.need ?? ''] ?? 0;
+    ring.style.setProperty('--v', String(value));
+    ring.toggleAttribute('data-low', value < 30);
+  }
+  tasksDot.hidden = dailyView().allDone;
+  renderLevel();
   for (const tab of roomTabs) {
     tab.setAttribute('aria-pressed', String(tab.dataset.room === room));
     // While the kitten sleeps the home stays in the bedroom.
@@ -164,6 +188,8 @@ function renderPet() {
 /** One interaction at a time: every control waits until the current one has played out. */
 async function play(button: HTMLButtonElement, start: string, end: string, animation: () => Promise<void>, endLine = '', startLine = '') {
   busy = true;
+  shelf = null;
+  renderPet();
   gameRoom.dataset.busy = 'true';
   button.classList.add('control-selected');
   for (const control of controls()) control.setAttribute('aria-disabled', 'true');
@@ -184,7 +210,7 @@ async function play(button: HTMLButtonElement, start: string, end: string, anima
 }
 
 function controls() {
-  return [petButton, ballButton, wandButton, guessButton, laserButton, fishButton, talkButton, teaseButton, sleepButton, bathButton, thermometerButton, medicineButton, shopButton, badgesButton, ...roomTabs, ...foodButtons];
+  return [foodToggle, playToggle, petButton, ballButton, wandButton, guessButton, laserButton, fishButton, talkButton, teaseButton, sleepButton, bathButton, thermometerButton, medicineButton, shopButton, badgesButton, ...roomTabs, ...foodButtons];
 }
 
 async function giveFood(food: Food, button: HTMLButtonElement) {
@@ -222,6 +248,7 @@ petButton.addEventListener('click', () => {
   if (!result.sulking) {
     window.setTimeout(() => purr(2.4), reduceMotion.matches ? 200 : 1700);
     daily('pet');
+    countPet();
   }
   void play(petButton, 'دارچین داره میاد پیشت…', result.message, () => kitchen.pet(reduceMotion.matches), line);
 });
@@ -243,6 +270,7 @@ function progress(next: typeof state, stat?: Stat) {
   if (result.unlocked.length > 0) {
     showBadgeToasts(result.unlocked);
     showCoinGain(result.unlocked.length * 10);
+    result.state = gainXp(result.state, xpFor.badge * result.unlocked.length);
     // a keepsake photo for every new badge, taken once the moment is on screen
     const title = result.unlocked[0]?.title ?? '';
     window.setTimeout(() => void takePhoto(`نشان «${title}»`, true), 1200);
@@ -314,12 +342,40 @@ badgesDialog.addEventListener('click', (event) => { if (event.target === badgesD
 /** Coins for a care action, shown rising next to the coin counter. */
 function reward(next: typeof state, action: CoinAction) {
   const result = earnCoins(next, action);
-  if (result.earned > 0) showCoinGain(result.earned);
-  return result.state;
+  if (result.earned <= 0) return result.state;
+  showCoinGain(result.earned);
+  return gainXp(result.state, xpFor.care);
+}
+
+/** XP toward Darchein's next level; a new level pays coins and gets a note at the top. */
+function gainXp(next: typeof state, amount: number) {
+  const { gained } = addXp(amount);
+  if (gained.length === 0) {
+    renderLevel();
+    return next;
+  }
+  const paid = { ...next, coins: next.coins + gained.length * levelReward };
+  for (const level of gained) showNote(`🎉 ${petName} رسید به سطح ${numberFormat.format(level)}! ${numberFormat.format(levelReward)} سکه جایزه`);
+  window.setTimeout(() => showCoinGain(gained.length * levelReward), 400);
+  chime();
+  renderLevel(true);
+  return paid;
+}
+
+function renderLevel(bump = false) {
+  const level = loadLevel();
+  levelNumber.textContent = numberFormat.format(level.level);
+  xpFill.style.inlineSize = `${Math.round((level.xp / xpToNext(level.level)) * 100)}%`;
+  if (bump) {
+    levelNumber.classList.remove('bump');
+    void levelNumber.offsetWidth;
+    levelNumber.classList.add('bump');
+  }
 }
 
 function showCoinGain(amount: number) {
   coin();
+  flyCoins(Math.min(5, 2 + Math.floor(amount / 5)));
   coinGain.textContent = `+${numberFormat.format(amount)}`;
   coinGain.classList.remove('show');
   void coinGain.offsetWidth;
@@ -415,6 +471,8 @@ async function pickPaw(paw: Paw) {
   if (result.hit) {
     showCoinGain(coinsPerHit);
     daily('guessHit');
+    state = gainXp(state, xpFor.guessHit);
+    savePet(state);
   } else missSound();
   renderGuess();
   renderPet();
@@ -697,9 +755,17 @@ window.addEventListener('focus', () => {
   renderPet();
 });
 
+const loadingScreen = document.querySelector<HTMLElement>('#loading')!;
+const loadingFill = document.querySelector<HTMLElement>('#loading-fill')!;
 const kitchen = new KitchenScene({
+  onLoadProgress(value) {
+    loadingFill.style.inlineSize = `${Math.round(value * 100)}%`;
+  },
   onReady() {
     ready = true;
+    loadingFill.style.inlineSize = '100%';
+    window.setTimeout(() => loadingScreen.classList.add('done'), reduceMotion.matches ? 0 : 350);
+    window.setTimeout(() => loadingScreen.remove(), 1200);
     for (const control of controls()) control.disabled = false;
     kitchen.setStill(reduceMotion.matches);
     kitchen.restore(room, state.asleep);
@@ -723,6 +789,7 @@ const kitchen = new KitchenScene({
     void pickPaw(paw);
   },
   onLoadError() {
+    loadingScreen.remove();
     say('تصویرهای آشپزخونه باز نشدن. صفحه رو دوباره باز کن.');
   },
 });
@@ -732,10 +799,11 @@ reduceMotion.addEventListener('change', () => kitchen.setStill(reduceMotion.matc
 const game = new Phaser.Game({
   type: Phaser.CANVAS,
   parent: 'room-view',
-  ...roomSize,
-  backgroundColor: '#b6a48b',
+  ...viewSize,
+  backgroundColor: '#e8dcc2',
   scene: [kitchen],
-  scale: { mode: Phaser.Scale.FIT, autoCenter: Phaser.Scale.CENTER_BOTH },
+  // the view fills the width; on a short screen the wall at the top is what gets cut
+  scale: { mode: Phaser.Scale.WIDTH_CONTROLS_HEIGHT, autoCenter: Phaser.Scale.NO_CENTER },
   audio: { noAudio: true },
 });
 
@@ -749,7 +817,7 @@ if (import.meta.hot) import.meta.hot.dispose(() => game.destroy(true));
 // Sound: iPhone only plays audio after a tap, buttons give a soft click, and the speaker button turns it all off.
 const soundButton = document.querySelector<HTMLButtonElement>('#sound-button')!;
 function showSoundButton() {
-  soundButton.textContent = soundOn() ? '🔊' : '🔇';
+  soundButton.classList.toggle('muted', !soundOn());
   soundButton.setAttribute('aria-pressed', String(soundOn()));
 }
 showSoundButton();
@@ -903,7 +971,7 @@ function nextNote() {
 function daily(action: DailyAction, by = 1) {
   const result = recordDaily(action, by);
   if (result.coins <= 0) return;
-  state = { ...state, coins: state.coins + result.coins };
+  state = gainXp({ ...state, coins: state.coins + result.coins }, result.finished.length * xpFor.task);
   savePet(state);
   showCoinGain(result.coins);
   chime();
@@ -1005,7 +1073,7 @@ async function playFingerGame(game: GameName, button: HTMLButtonElement) {
   } finally {
     window.clearInterval(timer);
     const result = finishMiniGame(state, game, score);
-    state = progress(result.state);
+    state = gainXp(progress(result.state), result.coins * xpFor.gameCoin);
     savePet(state);
     if (result.coins > 0) showCoinGain(result.coins);
     if (game === 'laser') daily('laser'); else if (score > 0) daily('fish', score);
@@ -1074,4 +1142,129 @@ talkButton.addEventListener('click', async () => {
     for (const control of controls()) control.removeAttribute('aria-disabled');
     renderPet();
   }
+});
+
+// The new layout: shelves above the dock, need rings that lead to their care, the tab bar,
+// the profile card, flying coins and swiping between rooms.
+foodToggle.addEventListener('click', () => {
+  if (!ready || busy) return;
+  shelf = shelf === 'food' ? null : 'food';
+  renderPet();
+});
+playToggle.addEventListener('click', () => {
+  if (!ready || busy) return;
+  shelf = shelf === 'play' ? null : 'play';
+  renderPet();
+});
+// picking something on a shelf closes it once the action has started
+for (const container of [foodTray, playShelf]) {
+  container.addEventListener('click', (event) => {
+    if (!(event.target instanceof Element) || !event.target.closest('button')) return;
+    window.setTimeout(() => { shelf = null; renderPet(); }, 0);
+  });
+}
+
+function goRoom(target: Room) {
+  if (room === target) return true;
+  const tab = roomTabs.find((t) => t.dataset.room === target);
+  if (!tab || tab.disabled || busy) return false;
+  tab.click();
+  return true;
+}
+for (const ring of needRings) {
+  ring.addEventListener('click', () => {
+    if (!ready || busy) return;
+    const need = ring.dataset.need;
+    if (need === 'food') {
+      if (goRoom('kitchen')) window.setTimeout(() => { if (!busy) { shelf = 'food'; renderPet(); } else { const wait = window.setInterval(() => { if (!busy) { window.clearInterval(wait); shelf = 'food'; renderPet(); } }, 200); } }, 0);
+    } else if (need === 'clean') goRoom('bathroom');
+    else goRoom('bedroom');
+  });
+}
+
+document.querySelector<HTMLButtonElement>('#home-button')!.addEventListener('click', () => {
+  for (const dialog of document.querySelectorAll<HTMLDialogElement>('dialog[open]')) if (dialog.id !== 'welcome') dialog.close();
+  shelf = null;
+  renderPet();
+});
+
+// Profile card
+const profileDialog = document.querySelector<HTMLDialogElement>('#profile')!;
+function moodText() {
+  const pet = catchUp(state);
+  if (pet.asleep) return 'خوابه، هیس!';
+  if (isSick(pet)) return 'بی‌حال و مریض';
+  if (pet.teasedAt && Date.now() - pet.teasedAt < 60_000) return 'یه کم قهره';
+  if (pet.fullness < 30) return 'گرسنه';
+  if (pet.energy < 30) return 'خسته و خواب‌آلود';
+  if (pet.clean < 30) return 'خاکی';
+  return pet.bond >= 30 ? 'سرحال و عاشقت' : 'سرحال و بازیگوش';
+}
+function renderProfile() {
+  const level = loadLevel();
+  const need = xpToNext(level.level);
+  document.querySelector('#profile-level')!.textContent = numberFormat.format(level.level);
+  document.querySelector('#xp-level-text')!.textContent = `سطح ${numberFormat.format(level.level)}`;
+  document.querySelector('#xp-text')!.textContent = `${numberFormat.format(level.xp)} از ${numberFormat.format(need)} XP`;
+  document.querySelector<HTMLElement>('#profile-xp-fill')!.style.inlineSize = `${Math.round((level.xp / need) * 100)}%`;
+  document.querySelector('#stat-days')!.textContent = numberFormat.format(daysTogether());
+  document.querySelector('#stat-pets')!.textContent = numberFormat.format(level.petted);
+  document.querySelector('#stat-badges')!.textContent = numberFormat.format(state.badges?.length ?? 0);
+  document.querySelector('#profile-mood')!.textContent = moodText();
+  const hearts = Math.max(0, Math.min(5, Math.floor(state.bond / 10)));
+  document.querySelector('#profile-hearts')!.textContent = '♥'.repeat(hearts) + '♡'.repeat(5 - hearts);
+}
+document.querySelector<HTMLButtonElement>('#profile-button')!.addEventListener('click', () => {
+  renderProfile();
+  profileDialog.showModal();
+});
+document.querySelector<HTMLButtonElement>('#profile-close')!.addEventListener('click', () => profileDialog.close());
+profileDialog.addEventListener('click', (event) => { if (event.target === profileDialog) profileDialog.close(); });
+document.querySelector<HTMLButtonElement>('#rename-button')!.addEventListener('click', () => profileDialog.close(), { capture: true });
+
+// Coins fly from the middle of the room to the coin counter.
+const coinFlight = document.querySelector<HTMLElement>('#coin-flight')!;
+function flyCoins(count: number) {
+  if (reduceMotion.matches) return;
+  const room = gameRoom.getBoundingClientRect();
+  const target = coinCount.getBoundingClientRect();
+  for (let i = 0; i < count; i++) {
+    const c = document.createElement('span');
+    c.className = 'coin flying-coin';
+    const startX = room.width * (0.38 + Math.random() * 0.24);
+    const startY = room.height * (0.55 + Math.random() * 0.15);
+    const endX = target.left - room.left + target.width * 0.2;
+    const endY = target.top - room.top + target.height * 0.3;
+    c.style.left = `${startX}px`;
+    c.style.top = `${startY}px`;
+    coinFlight.append(c);
+    const midX = (startX + endX) / 2 + (Math.random() - 0.5) * 80;
+    const midY = Math.min(startY, endY) - 60;
+    c.animate([
+      { transform: 'translate(0, 0) scale(0.4)', opacity: 0 },
+      { transform: `translate(${midX - startX}px, ${midY - startY}px) scale(1.1)`, opacity: 1, offset: 0.45 },
+      { transform: `translate(${endX - startX}px, ${endY - startY}px) scale(0.7)`, opacity: 1 },
+    ], { duration: 650 + i * 90, delay: i * 70, easing: 'cubic-bezier(.3,.7,.4,1)' }).onfinish = () => {
+      c.remove();
+      coinCount.parentElement?.animate([{ transform: 'scale(1)' }, { transform: 'scale(1.18)' }, { transform: 'scale(1)' }], { duration: 220 });
+    };
+  }
+}
+
+// Swipe across the room to go to the next or previous room.
+const roomOrder: Room[] = ['kitchen', 'bedroom', 'bathroom'];
+let swipeStart: { x: number; y: number; t: number } | null = null;
+gameRoom.addEventListener('pointerdown', (event) => {
+  swipeStart = { x: event.clientX, y: event.clientY, t: performance.now() };
+});
+gameRoom.addEventListener('pointerup', (event) => {
+  const start = swipeStart;
+  swipeStart = null;
+  if (!start || !ready || busy || gameRoom.dataset.game || gameRoom.dataset.guess) return;
+  const dx = event.clientX - start.x;
+  const dy = event.clientY - start.y;
+  if (Math.abs(dx) < 60 || Math.abs(dy) > 50 || performance.now() - start.t > 700) return;
+  const step = dx < 0 ? 1 : -1;
+  const next = roomOrder[(roomOrder.indexOf(room) + step + roomOrder.length) % roomOrder.length]!;
+  goRoom(next);
 });

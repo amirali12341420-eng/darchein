@@ -1,5 +1,5 @@
 import Phaser from 'phaser';
-import { feedingAssets, wearSheets } from './feeding-assets';
+import { feedingAssets, roomTops, wearSheets } from './feeding-assets';
 import { createFeedingWrist } from './feeding-wrist';
 import type { Food } from './feeding';
 import { KittenRig } from './kitten-rig';
@@ -14,6 +14,9 @@ import shopArt from './shop.json';
 import type { PetState, Tease } from './feeding';
 
 export const roomSize = { width: 720, height: 900 };
+/** How much wall shows above the room on a tall phone screen; the game view is the room plus this strip. */
+export const roomTop = 260;
+export const viewSize = { width: roomSize.width, height: roomSize.height + roomTop };
 
 const motionFrameSize = 256;
 const kittenMotionScale = 1.06;
@@ -69,7 +72,7 @@ const nightStrength = 0.42;
 /** Everything moves at this fraction of the speed it was designed at, for a calmer feel. */
 const pace = 0.82;
 
-type KitchenEvents = { onReady: () => void; onFloorTap: (x: number) => void; onPawTap: (paw: Paw) => void; onLoadError: () => void };
+type KitchenEvents = { onReady: () => void; onLoadProgress?: (value: number) => void; onFloorTap: (x: number) => void; onPawTap: (paw: Paw) => void; onLoadError: () => void };
 
 export class KitchenScene extends Phaser.Scene {
   private kitten!: Phaser.GameObjects.Sprite;
@@ -117,6 +120,7 @@ export class KitchenScene extends Phaser.Scene {
   private bedroomDay!: Phaser.GameObjects.Image;
   private bedroomNight!: Phaser.GameObjects.Image;
   private nightShade!: Phaser.GameObjects.Rectangle;
+  private bedroomNightTop?: Phaser.GameObjects.Image;
   private sleeper!: Phaser.GameObjects.Image;
   private blanket!: Phaser.GameObjects.Image;
   private nextSnore = 0;
@@ -127,7 +131,9 @@ export class KitchenScene extends Phaser.Scene {
 
   preload() {
     this.load.on(Phaser.Loader.Events.FILE_LOAD_ERROR, () => { this.loadFailed = true; });
+    this.load.on(Phaser.Loader.Events.PROGRESS, (value: number) => this.eventsBridge.onLoadProgress?.(value));
     this.load.image('kitchen', feedingAssets.kitchen);
+    for (const [key, url] of Object.entries(roomTops)) this.load.image(key, url);
     this.load.image('bedroom-day', feedingAssets.bedroomDay);
     this.load.image('bedroom-night', feedingAssets.bedroomNight);
     this.load.image('bedroom-props', feedingAssets.bedroomProps);
@@ -169,11 +175,14 @@ export class KitchenScene extends Phaser.Scene {
     // decor sits on the floor behind everyone
     this.rug = this.add.image(150, 800, 'shop-props', 'rug').setOrigin(0.5, 0.62).setVisible(false);
     this.rug.setScale(250 / this.rug.width);
-    this.kitchenThings.push(this.kitchenBackground, this.rug, ...this.addBowl(58, 754, 0), ...this.addBowl(114, 728, 1));
+    this.cameras.main.setScroll(0, -roomTop);
+    this.kitchenThings.push(this.kitchenBackground, ...this.addTop('kitchen-top'), this.rug, ...this.addBowl(58, 754, 0), ...this.addBowl(114, 728, 1));
     this.plant = this.add.image(36, 770, 'shop-props', 'plant').setOrigin(0.5, 1).setVisible(false);
     this.plant.setScale(250 / this.plant.height);
-    this.bedroomThings.push(this.bedroomDay, this.bedroomNight, this.plant, ...this.addBed());
-    this.bathroomThings.push(this.addBackground('bathroom'), ...this.addTub());
+    this.bedroomNightTop = this.addTop('bedroom-night-top')[0];
+    this.bedroomNightTop?.setAlpha(0);
+    this.bedroomThings.push(this.bedroomDay, ...this.addTop('bedroom-day-top'), this.bedroomNight, ...(this.bedroomNightTop ? [this.bedroomNightTop] : []), this.plant, ...this.addBed());
+    this.bathroomThings.push(this.addBackground('bathroom'), ...this.addTop('bathroom-top'), ...this.addTub());
     this.add.ellipse(layout.owner.x + 22, layout.owner.y - 7, 287, 36, 0x62411f, 0.21);
     this.kittenShadow = this.add.ellipse(layout.kitten.x, layout.kitten.y - 7, 149, 24, 0x62411f, 0.23);
     // Petting needs the arm over the kitten; feeding needs the kitten's muzzle over the palm.
@@ -200,7 +209,7 @@ export class KitchenScene extends Phaser.Scene {
       .setOrigin(shopArt.wandGrip.x / wandFrame.w, shopArt.wandGrip.y / wandFrame.h).setScale(wandSize / wandFrame.h).setAngle(-12);
     this.sitAt(layout.kitten);
     // Night tints everything in the room, characters included.
-    this.nightShade = this.add.rectangle(0, 0, roomSize.width, roomSize.height, 0x5b6496)
+    this.nightShade = this.add.rectangle(0, -roomTop, viewSize.width, viewSize.height, 0x5b6496)
       .setOrigin(0).setBlendMode(Phaser.BlendModes.MULTIPLY).setAlpha(0).setDepth(10);
     this.showRoom('kitchen');
     this.tweens.timeScale = pace;
@@ -213,11 +222,15 @@ export class KitchenScene extends Phaser.Scene {
         return;
       }
       if (this.pawsOpen) {
-        const paw = this.pawAt(pointer.x, pointer.y);
+        const paw = this.pawAt(pointer.worldX, pointer.worldY);
         if (paw) this.eventsBridge.onPawTap(paw);
-        return;
       }
-      if (this.room === 'kitchen' && pointer.y > 690 && pointer.y < 890 && pointer.x < 420) this.eventsBridge.onFloorTap(pointer.x);
+    });
+    // A floor tap throws the ball on release, and only if the finger stayed put (a swipe changes rooms instead).
+    this.input.on(Phaser.Input.Events.POINTER_UP, (pointer: Phaser.Input.Pointer) => {
+      if (this.playing || this.pawsOpen || this.room !== 'kitchen') return;
+      if (Phaser.Math.Distance.Between(pointer.downX, pointer.downY, pointer.upX, pointer.upY) > 14) return;
+      if (pointer.worldY > 690 && pointer.worldY < 890 && pointer.worldX < 420) this.eventsBridge.onFloorTap(pointer.worldX);
     });
     this.input.on(Phaser.Input.Events.POINTER_MOVE, (pointer: Phaser.Input.Pointer) => {
       if (this.playing && pointer.isDown) this.steer(pointer);
@@ -228,6 +241,7 @@ export class KitchenScene extends Phaser.Scene {
   override update(time: number, delta: number) {
     if (this.loadFailed) return;
     if (this.playing === 'fish') this.runToFish(delta);
+    this.bedroomNightTop?.setAlpha(this.bedroomNight.alpha);
     if (this.playing === 'laser' && this.laserDot) {
       // left alone, the dot wanders; the jitter keeps it alive like a real pointer
       if (time - this.laserMovedAt > 1400) {
@@ -709,10 +723,10 @@ export class KitchenScene extends Phaser.Scene {
   /** A finger on the floor moves the laser dot, or the kitten in the fish game. */
   private steer(pointer: Phaser.Input.Pointer) {
     if (this.playing === 'laser') {
-      this.laserTarget = { x: Phaser.Math.Clamp(pointer.x, laserArea.left, laserArea.right), y: Phaser.Math.Clamp(pointer.y, laserArea.top, laserArea.bottom) };
+      this.laserTarget = { x: Phaser.Math.Clamp(pointer.worldX, laserArea.left, laserArea.right), y: Phaser.Math.Clamp(pointer.worldY, laserArea.top, laserArea.bottom) };
       this.laserMovedAt = this.time.now;
     } else if (this.playing === 'fish') {
-      this.fishGoal = Phaser.Math.Clamp(pointer.x, fishArea.left, fishArea.right);
+      this.fishGoal = Phaser.Math.Clamp(pointer.worldX, fishArea.left, fishArea.right);
     }
   }
 
@@ -1164,6 +1178,12 @@ export class KitchenScene extends Phaser.Scene {
       this.add.ellipse(x, y + 9, 57, 14, 0x62411f, 0.18),
       this.add.image(x, y, 'bowls', frame).setDisplaySize(65, 65),
     ];
+  }
+
+  /** The wall strip above a room, if it has one; without it a plain wall colour shows. */
+  private addTop(key: string): Phaser.GameObjects.Image[] {
+    if (!this.textures.exists(key)) return [];
+    return [this.add.image(0, -roomTop, key).setOrigin(0, 0)];
   }
 
   private addBackground(key: string) {

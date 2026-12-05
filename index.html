@@ -15,62 +15,54 @@
   </head>
   <body>
     <main class="pet-home">
-      <header class="home-header">
-        <div class="title-row">
-          <h1>خونهٔ <span class="pet-name">دارچین</span></h1>
-          <button id="rename-button" class="rename-button" type="button" aria-label="عوض کردن اسم پت">✎</button>
-          <button id="sound-button" class="rename-button sound-button" type="button" aria-label="صدای بازی" aria-pressed="true">🔊</button>
-        </div>
-        <nav class="room-tabs" aria-label="اتاق‌ها">
-          <button type="button" class="room-tab" data-room="kitchen" aria-pressed="true">آشپزخونه</button>
-          <button type="button" class="room-tab" data-room="bedroom" aria-pressed="false">اتاق خواب</button>
-          <button type="button" class="room-tab" data-room="bathroom" aria-pressed="false">حموم</button>
-        </nav>
-        <div class="header-actions">
-          <button id="shop-button" class="shop-button" type="button" disabled>
-            <span class="coin" aria-hidden="true"></span>
-            فروشگاه
-          </button>
-          <button id="badges-button" class="shop-button badges-button" type="button" disabled>
-            <span class="medal" aria-hidden="true"></span>
-            نشان‌ها
-          </button>
-          <button id="tasks-button" class="shop-button tasks-button" type="button">
-            <span aria-hidden="true">📋</span>
-            امروز
-          </button>
-          <button id="album-button" class="shop-button album-button" type="button">
-            <span aria-hidden="true">🖼</span>
-            آلبوم
-          </button>
-        </div>
-      </header>
-
       <section class="game-room" aria-label="دارچین و صاحبش در خونه">
         <div id="room-view" class="room-view" aria-hidden="true"></div>
 
+        <div class="top-bar">
+          <button id="profile-button" class="profile-chip" type="button" aria-label="پروفایل دارچین">
+            <span class="level-coin" id="level-number">۱</span>
+            <span class="profile-text">
+              <b class="pet-name">دارچین</b>
+              <span class="xp-track" aria-hidden="true"><i id="xp-fill"></i></span>
+            </span>
+          </button>
+          <div class="top-end">
+            <div class="bond coins" title="سکه">
+              <span class="coin" aria-hidden="true"></span>
+              <span class="visually-hidden">سکه</span>
+              <span id="coins">۱۰۰</span>
+              <span id="coin-gain" class="coin-gain" aria-hidden="true"></span>
+            </div>
+            <button id="sound-button" class="round-chip sound-button" type="button" aria-label="صدای بازی" aria-pressed="true"><img src="/assets/ui/icons/speaker.png" alt=""></button>
+          </div>
+        </div>
+
         <div class="room-hud" aria-label="وضعیت دارچین">
           <div class="pet-meters">
-            <div class="pet-meter">
-              <label for="fullness">سیری</label>
-              <progress id="fullness" max="100" value="34"></progress>
-              <span id="fullness-value" aria-hidden="true">۳۴٪</span>
-            </div>
-            <div class="pet-meter">
-              <label for="energy">انرژی</label>
-              <progress id="energy" max="100" value="70"></progress>
-              <span id="energy-value" aria-hidden="true">۷۰٪</span>
-            </div>
-            <div class="pet-meter">
-              <label for="clean">تمیزی</label>
-              <progress id="clean" max="100" value="80"></progress>
-              <span id="clean-value" aria-hidden="true">۸۰٪</span>
-            </div>
-            <div class="pet-meter">
-              <label for="health">سلامتی</label>
-              <progress id="health" max="100" value="100"></progress>
-              <span id="health-value" aria-hidden="true">۱۰۰٪</span>
-            </div>
+            <button type="button" class="pet-meter need-ring" data-need="food" aria-label="سیری">
+              <img src="/assets/ui/icons/bowl.png" alt="">
+              <label for="fullness" class="visually-hidden">سیری</label>
+              <progress id="fullness" class="visually-hidden" max="100" value="34"></progress>
+              <span id="fullness-value" class="ring-value" aria-hidden="true">۳۴٪</span>
+            </button>
+            <button type="button" class="pet-meter need-ring" data-need="energy" aria-label="انرژی">
+              <img src="/assets/ui/icons/moon.png" alt="">
+              <label for="energy" class="visually-hidden">انرژی</label>
+              <progress id="energy" class="visually-hidden" max="100" value="70"></progress>
+              <span id="energy-value" class="ring-value" aria-hidden="true">۷۰٪</span>
+            </button>
+            <button type="button" class="pet-meter need-ring" data-need="clean" aria-label="تمیزی">
+              <img src="/assets/ui/icons/bath.png" alt="">
+              <label for="clean" class="visually-hidden">تمیزی</label>
+              <progress id="clean" class="visually-hidden" max="100" value="80"></progress>
+              <span id="clean-value" class="ring-value" aria-hidden="true">۸۰٪</span>
+            </button>
+            <button type="button" class="pet-meter need-ring" data-need="health" aria-label="سلامتی">
+              <img src="/assets/ui/icons/heart.png" alt="">
+              <label for="health" class="visually-hidden">سلامتی</label>
+              <progress id="health" class="visually-hidden" max="100" value="100"></progress>
+              <span id="health-value" class="ring-value" aria-hidden="true">۱۰۰٪</span>
+            </button>
           </div>
           <div class="hud-start">
             <div class="bond" title="صمیمیت">
@@ -78,67 +70,34 @@
               <span class="visually-hidden">صمیمیت</span>
               <span id="bond">۰</span>
             </div>
-            <div class="bond coins" title="سکه">
-              <span class="coin" aria-hidden="true"></span>
-              <span class="visually-hidden">سکه</span>
-              <span id="coins">۱۰۰</span>
-              <span id="coin-gain" class="coin-gain" aria-hidden="true"></span>
-            </div>
+            <button id="camera-button" class="round-chip camera-button" type="button" aria-label="عکس گرفتن"><img src="/assets/ui/icons/camera.png" alt=""></button>
           </div>
         </div>
 
         <p id="pet-line" class="pet-line" aria-live="polite" hidden></p>
-        <button id="camera-button" class="camera-button" type="button" aria-label="عکس گرفتن">📸</button>
         <div id="camera-flash" class="camera-flash" aria-hidden="true"></div>
+        <div id="coin-flight" class="coin-flight" aria-hidden="true"></div>
       </section>
       <p id="room-feedback" class="room-feedback" role="status" aria-atomic="true">آشپزخونه داره آماده می‌شه…</p>
 
-      <div class="room-actions">
-        <button id="pet-button" class="pet-button" type="button" disabled>
-          <span class="bond-heart" aria-hidden="true">♥</span>
-          نوازش <span class="pet-name">دارچین</span>
-        </button>
-        <button id="ball-button" class="pet-button" type="button" disabled>
-          <span class="ball-dot" aria-hidden="true"></span>
-          توپ‌بازی
-        </button>
-        <button id="tease-button" class="pet-button tease-button" type="button" disabled>
-          <span aria-hidden="true">😼</span>
-          اذیت کردن
-        </button>
-        <button id="wand-button" class="pet-button wand-button" type="button" disabled hidden>
-          <span aria-hidden="true">🪶</span>
-          بازی با چوب پَر
-        </button>
-        <button id="guess-button" class="pet-button guess-button" type="button" disabled>
-          <span aria-hidden="true">🌸</span>
-          گل یا پوچ
-        </button>
-        <button id="laser-button" class="pet-button laser-button" type="button" disabled>
-          <span aria-hidden="true">🔴</span>
-          لیزربازی
-        </button>
-        <button id="fish-button" class="pet-button fish-button" type="button" disabled>
-          <span aria-hidden="true">🐟</span>
-          ماهی‌گیری
-        </button>
-        <button id="talk-button" class="pet-button talk-button" type="button" disabled>
-          <span aria-hidden="true">🎤</span>
-          باهاش حرف بزن
-        </button>
+      <div class="room-actions shelf play-shelf" id="play-shelf" aria-label="بازی‌ها">
+        <h2>چی بازی کنیم؟</h2>
+        <div class="shelf-grid">
+          <button id="ball-button" class="shelf-item" type="button" disabled><img src="/assets/ui/icons/yarn.png" alt="">توپ‌بازی</button>
+          <button id="wand-button" class="shelf-item" type="button" disabled hidden><img src="/assets/ui/icons/wand.png" alt="">چوب پَر</button>
+          <button id="guess-button" class="shelf-item" type="button" disabled><img src="/assets/ui/icons/flower.png" alt="">گل یا پوچ</button>
+          <button id="laser-button" class="shelf-item" type="button" disabled><img src="/assets/ui/icons/laser.png" alt="">لیزربازی</button>
+          <button id="fish-button" class="shelf-item" type="button" disabled><img src="/assets/ui/icons/fish.png" alt="">ماهی‌گیری</button>
+          <button id="tease-button" class="shelf-item" type="button" disabled><img src="/assets/ui/icons/tease.png" alt="">اذیت کردن</button>
+        </div>
       </div>
 
-      <section class="mini-tray" aria-labelledby="mini-title" hidden>
-        <div class="guess-head">
-          <h2 id="mini-title">لیزربازی</h2>
-          <p id="mini-score" class="guess-score" aria-live="polite"></p>
-        </div>
-        <p id="mini-hint" class="guess-hint"></p>
-        <p id="mini-time" class="mini-time"></p>
-        <button id="mini-quit" class="guess-quit" type="button">بسه دیگه</button>
+      <section class="food-tray shelf" id="food-shelf" aria-labelledby="food-title">
+        <h2 id="food-title">بهش چی می‌دی؟</h2>
+        <div id="food-options" class="food-options" role="group" aria-labelledby="food-title"></div>
       </section>
 
-      <section class="guess-tray" aria-labelledby="guess-title" hidden>
+      <section class="guess-tray panel" aria-labelledby="guess-title" hidden>
         <div class="guess-head">
           <h2 id="guess-title">گل یا پوچ</h2>
           <p id="guess-score" class="guess-score" aria-live="polite">دور ۱ از ۵ · درست: ۰</p>
@@ -151,38 +110,77 @@
         <button id="guess-quit" class="guess-quit" type="button" disabled>بسه دیگه</button>
       </section>
 
-      <section class="sleep-tray" aria-labelledby="sleep-title" hidden>
-        <h2 id="sleep-title">وقت خوابه؟</h2>
-        <button id="sleep-button" class="pet-button sleep-button" type="button" disabled>
-          <span class="moon" aria-hidden="true">☾</span>
-          <span id="sleep-label">خوابوندن دارچین</span>
-        </button>
-        <h2 class="care-title">مراقبت از سلامتی</h2>
-        <div class="care-actions">
-          <button id="thermometer-button" class="pet-button care-button" type="button" disabled>
-            <span aria-hidden="true">🌡</span>
-            دماسنج
-          </button>
-          <button id="medicine-button" class="pet-button care-button" type="button" disabled>
-            <span aria-hidden="true">💧</span>
-            دارو
-          </button>
+      <section class="mini-tray panel" aria-labelledby="mini-title" hidden>
+        <div class="guess-head">
+          <h2 id="mini-title">لیزربازی</h2>
+          <p id="mini-score" class="guess-score" aria-live="polite"></p>
         </div>
+        <p id="mini-hint" class="guess-hint"></p>
+        <p id="mini-time" class="mini-time"></p>
+        <button id="mini-quit" class="guess-quit" type="button">بسه دیگه</button>
       </section>
 
-      <section class="bath-tray" aria-labelledby="bath-title" hidden>
-        <h2 id="bath-title">وقت حمومه؟</h2>
-        <button id="bath-button" class="pet-button bath-button" type="button" disabled>
-          <span class="bubble" aria-hidden="true"></span>
-          حموم کردن <span class="pet-name">دارچین</span>
-        </button>
-      </section>
+      <nav class="room-tabs" aria-label="اتاق‌ها">
+        <button type="button" class="room-tab" data-room="kitchen" aria-pressed="true">آشپزخونه</button>
+        <button type="button" class="room-tab" data-room="bedroom" aria-pressed="false">اتاق خواب</button>
+        <button type="button" class="room-tab" data-room="bathroom" aria-pressed="false">حموم</button>
+      </nav>
 
-      <section class="food-tray" aria-labelledby="food-title">
-        <h2 id="food-title">بهش چی می‌دی؟</h2>
-        <div id="food-options" class="food-options" role="group" aria-labelledby="food-title"></div>
-      </section>
+      <nav class="dock" aria-label="کارها">
+        <div class="dock-group dock-kitchen">
+          <button id="food-toggle" class="dock-button" type="button" aria-expanded="false" aria-controls="food-shelf"><span><img src="/assets/ui/icons/bowl.png" alt=""></span>غذا</button>
+          <button id="pet-button" class="dock-button" type="button" disabled><span><img src="/assets/ui/icons/paw.png" alt=""></span>نوازش</button>
+          <button id="play-toggle" class="dock-button" type="button" aria-expanded="false" aria-controls="play-shelf"><span><img src="/assets/ui/icons/yarn.png" alt=""></span>بازی</button>
+          <button id="talk-button" class="dock-button" type="button" disabled><span><img src="/assets/ui/icons/mic.png" alt=""></span>حرف</button>
+        </div>
+        <div class="dock-group sleep-tray" hidden>
+          <button id="sleep-button" class="dock-button" type="button" disabled><span><img src="/assets/ui/icons/bed.png" alt=""></span><b id="sleep-label">خوابوندن</b></button>
+          <button id="thermometer-button" class="dock-button" type="button" disabled><span><img src="/assets/ui/icons/thermometer.png" alt=""></span>دماسنج</button>
+          <button id="medicine-button" class="dock-button" type="button" disabled><span><img src="/assets/ui/icons/medicine.png" alt=""></span>دارو</button>
+        </div>
+        <div class="dock-group bath-tray" hidden>
+          <button id="bath-button" class="dock-button" type="button" disabled><span><img src="/assets/ui/icons/bath.png" alt=""></span>حموم کردن</button>
+        </div>
+      </nav>
+
+      <nav class="tabbar" aria-label="بخش‌ها">
+        <button id="home-button" class="tab-button" type="button" aria-current="page"><img src="/assets/ui/icons/house.png" alt="">خونه</button>
+        <button id="shop-button" class="tab-button" type="button" disabled><img src="/assets/ui/icons/shop.png" alt="">فروشگاه</button>
+        <button id="tasks-button" class="tab-button" type="button"><img src="/assets/ui/icons/calendar.png" alt=""><i class="tab-dot" id="tasks-dot" hidden></i>امروز</button>
+        <button id="album-button" class="tab-button" type="button"><img src="/assets/ui/icons/album.png" alt="">آلبوم</button>
+        <button id="badges-button" class="tab-button" type="button" disabled><img src="/assets/ui/icons/trophy.png" alt="">نشان‌ها</button>
+      </nav>
+
+      <div id="loading" class="loading-screen" aria-hidden="true">
+        <img src="/assets/characters/kitten/kitten-idle.webp" alt="">
+        <h2>خونهٔ <span class="pet-name">دارچین</span></h2>
+        <div class="loading-bar"><i id="loading-fill"></i></div>
+        <p>دارچین داره بیدار می‌شه…</p>
+      </div>
     </main>
+    <dialog id="profile" class="shop profile-card" aria-labelledby="profile-name">
+      <div class="profile-hero">
+        <span class="level-coin" id="profile-level">۱</span>
+        <img src="/assets/characters/kitten/kitten-idle.webp" alt="">
+        <button type="button" class="shop-close" id="profile-close" aria-label="بستن پروفایل">✕</button>
+      </div>
+      <div class="profile-body">
+        <h2><span id="profile-name" class="pet-name">دارچین</span>
+          <button id="rename-button" class="rename-button" type="button" aria-label="عوض کردن اسم پت"><img src="/assets/ui/icons/pencil.png" alt=""></button></h2>
+        <div class="profile-stats">
+          <div><b id="stat-days">۱</b>روزه با همیم</div>
+          <div><b id="stat-pets">۰</b>بار ناز شده</div>
+          <div><b id="stat-badges">۰</b>نشان</div>
+        </div>
+        <div class="profile-xp">
+          <div class="xp-line"><span id="xp-level-text">سطح ۱</span><span id="xp-text">۰ از ۱۰۰ XP</span></div>
+          <div class="xp-track big"><i id="profile-xp-fill"></i></div>
+        </div>
+        <div class="profile-line"><span>غذای محبوب</span><b>لقمهٔ ماهی</b></div>
+        <div class="profile-line"><span>حال‌وهوا</span><b id="profile-mood">سرحال</b></div>
+        <div class="profile-line"><span>صمیمیت</span><span class="hearts" id="profile-hearts">♡♡♡♡♡</span></div>
+      </div>
+    </dialog>
     <dialog id="shop" class="shop" aria-labelledby="shop-title">
       <header class="shop-header">
         <h2 id="shop-title">فروشگاه</h2>

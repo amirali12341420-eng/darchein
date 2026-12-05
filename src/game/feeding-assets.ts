@@ -24,4 +24,7 @@ export const wearSheets = Object.fromEntries(Object.entries(
   import.meta.glob<string>('../../assets/characters/kitten/wear/*.webp', { eager: true, query: '?url', import: 'default' }),
 ).map(([path, url]) => [path.split('/').pop()!.replace('.webp', ''), url])) as Record<string, string>;
 
+/** The wall and ceiling above each room, for tall screens (only the rooms that have one). */
+export const roomTops = Object.fromEntries(Object.entries(import.meta.glob<string>('../../assets/environment/*/*-top.webp', { eager: true, query: '?url', import: 'default' }))
+  .map(([path, url]) => [path.split('/').pop()!.replace('.webp', ''), url]));
 export const feedingAssets = { kitchen, shopProps, yarnBallBlue, healthProps, bathroom, bathProps, bedroomDay, bedroomNight, bedroomProps, kittenRig, kittenWalk, kittenPlay, kittenGuess, fish, kittenMotion, ownerRig, lowHand, bowls, treats, yarnBall };
