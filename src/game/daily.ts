@@ -13,7 +13,7 @@ export interface Task {
   goal: number;
 }
 
-/** Proposed rules, waiting for the owner's approval. */
+/** Rules approved by the game's owner. */
 export const taskReward = 10;
 export const streakStep = 10;
 export const streakCap = 7;

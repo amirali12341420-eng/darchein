@@ -83,7 +83,7 @@ let lastSpoken = Date.now();
 /** Which way the kitten meows a line: cross for tease lines, sad when unwell, asking for idle wants. */
 const angryLines = new Set<string>([...Object.values(lines.tease).flat(), ...lines.pet.sulking]);
 const sadLines = new Set<string>([...lines.health.feverish, ...lines.health.weak, ...lines.idle.sick, ...lines.pet.sick, ...lines.ball.exhausted]);
-const askLines = new Set<string>([...lines.idle.hungry, ...lines.idle.tired, ...lines.idle.dirty, ...lines.idle.bored]);
+const askLines = new Set<string>([...lines.idle.hungry, ...lines.idle.tired, ...lines.idle.dirty, ...lines.idle.bored, ...lines.talk.unheard]);
 function speak(text: string) {
   if (!text) return;
   meow(angryLines.has(text) ? 'angry' : sadLines.has(text) ? 'sad' : askLines.has(text) ? 'ask' : 'happy');
@@ -796,6 +796,7 @@ async function takePhoto(caption = '', automatic = false) {
     void cameraFlash.offsetWidth;
     cameraFlash.classList.add('show');
     if (!automatic && !busy) say('عکس توی آلبوم ذخیره شد.');
+    if (!automatic) speak(pick(lines.photo));
     daily('photo');
   } catch {
     if (!automatic) say('عکس ذخیره نشد. دوباره امتحان کن.');
@@ -980,13 +981,27 @@ async function playFingerGame(game: GameName, button: HTMLButtonElement) {
   miniScore.textContent = text.score(0);
   miniTray.hidden = false;
   say(text.start);
+  speak(pick(game === 'laser' ? lines.laser.start : lines.fish.start));
+  let saidGold = false;
   const timer = window.setInterval(() => { miniTime.textContent = `${numberFormat.format(kitchen.secondsLeft())} ثانیه`; }, 200);
   miniTime.textContent = `${numberFormat.format(games[game].seconds)} ثانیه`;
   let score = 0;
   try {
     score = game === 'laser'
-      ? await kitchen.playLaser(games.laser.seconds, reduceMotion.matches, (n) => { miniScore.textContent = text.score(n); chime(); })
-      : await kitchen.playFish(games.fish.seconds, reduceMotion.matches, (n, gold) => { miniScore.textContent = text.score(n); chomp(1); if (gold) chime(); });
+      ? await kitchen.playLaser(games.laser.seconds, reduceMotion.matches, (n) => {
+        miniScore.textContent = text.score(n);
+        chime();
+        if (n === 1) speak(pick(lines.laser.catch));
+      })
+      : await kitchen.playFish(games.fish.seconds, reduceMotion.matches, (n, gold) => {
+        miniScore.textContent = text.score(n);
+        chomp(1);
+        if (gold) {
+          chime();
+          if (!saidGold) speak(pick(lines.fish.gold));
+          saidGold = true;
+        }
+      });
   } finally {
     window.clearInterval(timer);
     const result = finishMiniGame(state, game, score);
@@ -1001,6 +1016,7 @@ async function playFingerGame(game: GameName, button: HTMLButtonElement) {
     for (const control of controls()) control.removeAttribute('aria-disabled');
     renderPet();
     say(`${text.title} تموم شد: ${text.score(score)}، ${numberFormat.format(result.coins)} سکه${result.bond ? ' و یه صمیمیت' : ''}.`);
+    speak(pick(game === 'laser' ? lines.laser.end : lines.fish.end));
   }
   void button;
 }
@@ -1039,7 +1055,7 @@ talkButton.addEventListener('click', async () => {
     kitchen.listen(false);
     if (!words) {
       say('چیزی نشنیدم! یه کم بلندتر حرف بزن.');
-      meow('ask');
+      speak(pick(lines.talk.unheard));
       return;
     }
     say('دارچین داره تکرارش می‌کنه…');
@@ -1047,6 +1063,7 @@ talkButton.addEventListener('click', async () => {
     kitchen.mouthLevel(0);
     daily('talk');
     say('دارچین حرفت رو تکرار کرد!');
+    speak(pick(lines.talk.repeated));
   } finally {
     finishListening = null;
     recording = null;

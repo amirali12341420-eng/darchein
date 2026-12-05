@@ -1,6 +1,6 @@
 import { catchUp, isSick, type PetState } from './feeding';
 
-/** Rules for the laser and fish games. Proposed values, waiting for the owner's approval. */
+/** Rules for the laser and fish games, approved by the game's owner. */
 export const games = {
   laser: { seconds: 20, energy: 3, coins: (catches: number) => Math.min(catches, 8), bondAt: 1 },
   fish: { seconds: 30, energy: 3, coins: (score: number) => Math.min(Math.floor(score / 2), 15), bondAt: 10 },
