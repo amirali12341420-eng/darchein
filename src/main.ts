@@ -1790,7 +1790,7 @@ window.setInterval(() => {
     kitchen.hideWish(false);
     nextWishAt = now + 60_000;
   }
-  if (wish || busy || now < nextWishAt || document.hidden || tutorialOpen()) return;
+  if (wish || busy || now < nextWishAt || document.hidden || tutorialOpen() || quietForTests()) return;
   const kind = chooseWish();
   wish = { kind, until: now + 150_000 };
   nextWishAt = now + 90_000 + Math.random() * 60_000;
@@ -1804,7 +1804,7 @@ const idleKinds = ['stretch', 'butterfly', 'dust', 'tail', 'look', 'butterfly', 
 let nextIdleAt = Date.now() + 15_000;
 window.setInterval(() => {
   const now = Date.now();
-  if (!ready || busy || state.asleep || shelf || gameRoom.dataset.game || document.hidden || now < nextIdleAt) return;
+  if (!ready || busy || state.asleep || shelf || gameRoom.dataset.game || document.hidden || now < nextIdleAt || quietForTests()) return;
   if (now - lastActivity < 8_000 || document.querySelector('dialog[open]') || tutorialOpen()) return;
   nextIdleAt = now + 14_000 + Math.random() * 12_000;
   const kind = idleKinds[Math.floor(Math.random() * idleKinds.length)]!;
@@ -1943,4 +1943,9 @@ function firstMeal() {
     card.addEventListener('click', close);
     window.setTimeout(close, 5200);
   }, 1400);
+}
+
+/** Dev builds only: `window.__quiet = true` stops wishes and idle antics so a test can pose her undisturbed. */
+function quietForTests() {
+  return import.meta.env.DEV && Boolean((window as unknown as { __quiet?: boolean }).__quiet);
 }

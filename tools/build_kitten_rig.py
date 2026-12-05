@@ -26,7 +26,24 @@ MOUTH = [(496, 398), (530, 388), (560, 396), (600, 388), (608, 412), (590, 432),
 
 base = plate('base')
 head_m, ear_l, ear_r = mask(HEAD, .8), mask(EAR_L, 1.6), mask(EAR_R, 1.6)
-ears = np.clip(ear_l + ear_r, 0, 1)
+
+def from_cut(line):
+    """Distance of every plate pixel from the line an ear is cut along (where it meets the skull)."""
+    yy, xx = np.mgrid[0:1024, 0:1024].astype(np.float32)
+    best = np.full((1024, 1024), 1e9, np.float32)
+    for (x1, y1), (x2, y2) in zip(line, line[1:]):
+        dx, dy = x2 - x1, y2 - y1
+        t = np.clip(((xx - x1) * dx + (yy - y1) * dy) / (dx * dx + dy * dy), 0, 1)
+        best = np.minimum(best, np.hypot(xx - x1 - t * dx, yy - y1 - t * dy))
+    return best
+
+# The ears' roots stay drawn on the head and the moving ear fades in above them, so a folded ear
+# never shows the straight line it was cut along. Ear: transparent at the cut, solid 24px out.
+# Head: keeps the real ear root up to 16px from the cut, then melts into the earless skull by 28px.
+ear_in = {'l': from_cut(EAR_L[2:11]), 'r': from_cut(EAR_R[1:8])}
+ear_fade = {k: np.clip((d - 3) / 21, 0, 1) for k, d in ear_in.items()}
+root_keep = {k: 1 - np.clip((d - 16) / 12, 0, 1) for k, d in ear_in.items()}
+ears = np.clip(ear_l * (1 - root_keep['l']) + ear_r * (1 - root_keep['r']), 0, 1)
 
 parts = {}
 parts['tail'] = cut(base, mask(TAIL, .8))
@@ -35,8 +52,8 @@ body = plate('no-tail')
 neck = plate('neck'); neck[..., :3] = (neck[..., :3] * [.87, .83, .79]).astype(np.uint8)
 parts['body'] = blend(body, neck, head_m)
 parts['head'] = cut(blend(plate('no-ears'), base, 1 - ears), head_m)
-parts['earLeft'] = cut(base, ear_l)
-parts['earRight'] = cut(base, ear_r)
+parts['earLeft'] = cut(base, ear_l * ear_fade['l'])
+parts['earRight'] = cut(base, ear_r * ear_fade['r'])
 for part, source in {'eyesHalf': 'eyes-half', 'eyesClosed': 'eyes-closed', 'eyesUp': 'eyes-up'}.items():
     if list(SRC.glob(source + '.*')): parts[part] = cut(plate(source), mask(EYES, 5))
 parts['mouthSmile'] = cut(plate('eyes-closed'), mask(MOUTH, 4))

@@ -8,8 +8,8 @@ const ground = { x: 512, y: 922 };
 const neck = { x: 474, y: 448 };
 const pivots: Partial<Record<PartName, { x: number; y: number }>> = {
   tail: { x: 728, y: 738 },
-  earLeft: { x: 384, y: 262 },
-  earRight: { x: 592, y: 214 },
+  earLeft: { x: 432, y: 200 },
+  earRight: { x: 530, y: 190 },
 };
 
 /** Everything the kitten can do with its body. Tween these; the rig draws the result each frame. */
@@ -159,8 +159,9 @@ export class KittenRig {
 
     const twitch = still ? 0 : this.pulse(time, this.nextTwitch, 260);
     if (time > this.nextTwitch + 260) this.nextTwitch = time + 2600 + Math.random() * 4200;
-    this.parts.get('earLeft')!.setAngle(-ears * 46 - twitch * 9);
-    this.parts.get('earRight')!.setAngle(ears * 52);
+    // folded ears turn only as far as their root can follow; further and the ear comes away from the skull
+    this.parts.get('earLeft')!.setAngle(-ears * 30 - twitch * 7);
+    this.parts.get('earRight')!.setAngle(ears * 32);
     this.parts.get('tail')!.setAngle(still ? 0 : Math.sin(time / (purr > 0.5 ? 520 : 1100)) * (1.6 + purr * 1.2));
 
     const blink = still ? 0 : this.pulse(time, this.nextBlink, 190);

@@ -41,6 +41,9 @@ function palmOffset(hand: number): Point {
   return { x: dx * Math.cos(turn) - dy * Math.sin(turn), y: dx * Math.sin(turn) + dy * Math.cos(turn) };
 }
 
+/** Degrees the hand may turn away from the forearm's line. */
+const maxWristBend = 34;
+
 export const restingArm: ArmPose = { x: 285, y: 828, hand: -30 };
 
 export class OwnerRig {
@@ -91,38 +94,49 @@ export class OwnerRig {
   /** Wrist pose that puts the palm on a scene position, wherever she is leaning. */
   reach(target: Point, hand: number): ArmPose {
     const local = this.root.getWorldTransformMatrix().applyInverse(target.x, target.y);
-    const offset = palmOffset(hand);
-    return { x: local.x + ground.x - offset.x, y: local.y + ground.y - offset.y, hand };
+    // the wrist limit can turn the drawn hand a little, which moves the palm: settle the wrist on the drawn turn
+    let drawn = hand;
+    let pose: ArmPose = { x: 0, y: 0, hand };
+    for (let i = 0; i < 3; i++) {
+      const offset = palmOffset(drawn);
+      pose = { x: local.x + ground.x - offset.x, y: local.y + ground.y - offset.y, hand };
+      drawn = this.joints(pose).hand;
+    }
+    return pose;
   }
 
   /** Scene position of the palm as drawn: a target beyond her reach leaves the hand at full stretch, and props follow it. */
   palm(): Point {
-    const offset = palmOffset(this.arm.hand);
-    const wrist = this.wrist();
+    const { wrist, hand } = this.joints(this.arm);
+    const offset = palmOffset(hand);
     return this.root.getWorldTransformMatrix().transformPoint(wrist.x + offset.x - ground.x, wrist.y + offset.y - ground.y);
   }
 
-  /** Where the wrist is drawn: the arm pose, pulled in to arm's length. */
-  private wrist(): Point {
-    const distance = Math.min(Math.max(length(shoulder, this.arm), 40), upperLength + foreLength - 1);
-    const line = angle(shoulder, this.arm);
-    return { x: shoulder.x + Math.cos(line) * distance, y: shoulder.y + Math.sin(line) * distance };
+  /**
+   * Where the elbow and wrist are drawn (the pose pulled in to arm's length; the elbow hangs below the line from shoulder
+   * to wrist) and the hand's drawn turn: a wrist bends only so far from the forearm's line, or the joint shows a step.
+   */
+  private joints(arm: ArmPose) {
+    const distance = Math.min(Math.max(length(shoulder, arm), 40), upperLength + foreLength - 1);
+    const line = angle(shoulder, arm);
+    const bend = Math.acos(Math.min(1, (upperLength ** 2 + distance ** 2 - foreLength ** 2) / (2 * upperLength * distance)));
+    const upperTurn = line - bend;
+    const elbow = { x: shoulder.x + Math.cos(upperTurn) * upperLength, y: shoulder.y + Math.sin(upperTurn) * upperLength };
+    const wrist = { x: shoulder.x + Math.cos(line) * distance, y: shoulder.y + Math.sin(line) * distance };
+    const foreTurn = angle(elbow, wrist) - foreAngle;
+    // the forearm is drawn pointing left (about 180°), so its turn wraps past ±180; bring it back to one turn
+    const foreDegrees = ((((foreTurn * 180) / Math.PI) % 360) + 540) % 360 - 180;
+    const hand = foreDegrees + Math.max(-maxWristBend, Math.min(maxWristBend, arm.hand - foreDegrees));
+    return { upperTurn, elbow, wrist, foreTurn, hand };
   }
 
   draw(time: number, still: boolean) {
     this.body.setScale(1, still ? 1 : 1 + Math.sin(time / 900) * 0.003);
 
-    // Two-bone reach: the elbow hangs below the line from shoulder to wrist.
-    const distance = Math.min(Math.max(length(shoulder, this.arm), 40), upperLength + foreLength - 1);
-    const line = angle(shoulder, this.arm);
-    const bend = Math.acos(Math.min(1, (upperLength ** 2 + distance ** 2 - foreLength ** 2) / (2 * upperLength * distance)));
-    const upperTurn = line - bend;
-    const elbow = { x: shoulder.x + Math.cos(upperTurn) * upperLength, y: shoulder.y + Math.sin(upperTurn) * upperLength };
-    const wrist = { x: shoulder.x + Math.cos(line) * distance, y: shoulder.y + Math.sin(line) * distance };
-
+    const { upperTurn, elbow, wrist, foreTurn, hand } = this.joints(this.arm);
     this.upper.setPosition(shoulder.x - ground.x, shoulder.y - ground.y).setRotation(upperTurn - upperAngle);
-    this.fore.setPosition(elbow.x - ground.x, elbow.y - ground.y).setRotation(angle(elbow, wrist) - foreAngle);
-    this.hand.setPosition(wrist.x - ground.x, wrist.y - ground.y).setAngle(this.arm.hand);
+    this.fore.setPosition(elbow.x - ground.x, elbow.y - ground.y).setRotation(foreTurn);
+    this.hand.setPosition(wrist.x - ground.x, wrist.y - ground.y).setAngle(hand);
 
     const blinking = !still && time > this.nextBlink;
     if (time > this.nextBlink + 130) this.nextBlink = time + 2800 + Math.random() * 3200;

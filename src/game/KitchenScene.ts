@@ -197,21 +197,26 @@ export class KitchenScene extends Phaser.Scene {
     this.bedroomNight = this.addBackground('bedroom-night').setAlpha(0);
     const shopTexture = this.textures.get('shop-props');
     for (const [name, f] of Object.entries(shopArt.frames)) shopTexture.add(name, 0, f.u, f.v, f.w, f.h);
+    this.cameras.main.setScroll(0, -roomTop);
+    // Draw order is creation order: each day picture first, then its evening one over it, then what stands in the room.
+    const kitchenTop = this.addTop('kitchen-top');
+    this.eveningLayers = [...this.addEvening('kitchen-night', 'kitchen-night-top')];
     // decor sits on the floor behind everyone
     this.rug = this.add.image(150, 800, 'shop-props', 'rug').setOrigin(0.5, 0.62).setVisible(false);
     this.rug.setScale(250 / this.rug.width);
-    this.cameras.main.setScroll(0, -roomTop);
-    this.eveningLayers = [...this.addEvening('kitchen-night', 'kitchen-night-top')];
-    this.kitchenThings.push(this.kitchenBackground, ...this.addTop('kitchen-top'), ...this.eveningLayers, this.rug, ...this.addBowl(58, 754, 0));
+    this.kitchenThings.push(this.kitchenBackground, ...kitchenTop, ...this.eveningLayers, this.rug, ...this.addBowl(58, 754, 0));
     // the green water bowl (frame 1) stood right where she sits and peeked out behind her like a second food bowl, so it is left out
     this.plant = this.add.image(36, 770, 'shop-props', 'plant').setOrigin(0.5, 1).setVisible(false);
     this.plant.setScale(250 / this.plant.height);
+    const bedroomDayTop = this.addTop('bedroom-day-top');
     this.bedroomNightTop = this.addTop('bedroom-night-top')[0];
     this.bedroomNightTop?.setAlpha(0);
-    this.bedroomThings.push(this.bedroomDay, ...this.addTop('bedroom-day-top'), this.bedroomNight, ...(this.bedroomNightTop ? [this.bedroomNightTop] : []), this.plant, ...this.addBed());
+    this.bedroomThings.push(this.bedroomDay, ...bedroomDayTop, this.bedroomNight, ...(this.bedroomNightTop ? [this.bedroomNightTop] : []), this.plant, ...this.addBed());
+    // the day picture is made first so the evening one, made after it, draws over it (the other way round it stayed day)
+    const bathDay = [this.addBackground('bathroom'), ...this.addTop('bathroom-top')];
     const bathEvening = this.addEvening('bathroom-night', 'bathroom-night-top');
     this.eveningLayers.push(...bathEvening);
-    this.bathroomThings.push(this.addBackground('bathroom'), ...this.addTop('bathroom-top'), ...bathEvening, ...this.addTub());
+    this.bathroomThings.push(...bathDay, ...bathEvening, ...this.addTub());
     this.add.ellipse(layout.owner.x + 22, layout.owner.y - 7, 287, 36, 0x62411f, 0.21);
     this.kittenShadow = this.add.ellipse(layout.kitten.x, layout.kitten.y - 7, 149, 24, 0x62411f, 0.23);
     // Petting needs the arm over the kitten; feeding needs the kitten's muzzle over the palm.
@@ -1917,8 +1922,9 @@ export class KitchenScene extends Phaser.Scene {
     }
     this.tweens.killTweensOf(this.ghost);
     this.ghost.setTexture(k.texture.key, k.frame.name).setFlipX(k.flipX).setOrigin(k.originX, k.originY)
-      .setScale(k.scaleX, k.scaleY).setPosition(k.x, k.y).setVisible(true).setAlpha(0.9);
-    this.tweens.add({ targets: this.ghost, alpha: 0, duration: 150, ease: 'Sine.easeOut', onComplete: () => this.ghost.setVisible(false) });
+      .setScale(k.scaleX, k.scaleY).setPosition(k.x, k.y).setVisible(true).setAlpha(0.55);
+    // short and light: a stronger, longer blend reads as two kittens for a moment, most of all on the dark evening floor
+    this.tweens.add({ targets: this.ghost, alpha: 0, duration: 110, ease: 'Sine.easeOut', onComplete: () => this.ghost.setVisible(false) });
   }
 
   /** The layered kitten fades out instead of vanishing when a sprite pose takes over. */
@@ -1930,7 +1936,7 @@ export class KitchenScene extends Phaser.Scene {
       return;
     }
     this.tweens.killTweensOf(root);
-    this.tweens.add({ targets: root, alpha: 0, duration: 150, ease: 'Sine.easeOut', onComplete: () => root.setVisible(false).setAlpha(1) });
+    this.tweens.add({ targets: root, alpha: 0, duration: 110, ease: 'Sine.easeOut', onComplete: () => root.setVisible(false).setAlpha(1) });
   }
 
   private showPlayFrame(frame: number, x: number, facingLeft: boolean) {

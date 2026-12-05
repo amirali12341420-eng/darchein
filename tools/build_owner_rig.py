@@ -43,9 +43,12 @@ def disc(x, y, r, feather=2):
 ELBOW = (600, 585)
 hand_m = mask([(0, 300), (300, 300), (306, 520), (308, 560), (304, 640), (0, 700)], .8, size)
 hand = cut(arm, hand_m)
-# a little wrist under the forearm so turning the hand never opens a gap
-cap = np.zeros_like(arm); cap[..., :3] = arm[565, 330, :3]; cap[..., 3] = (disc(302, 565, 34) * 255).astype(np.uint8)
-hand = blend(cap, hand, (hand[..., 3] / 255).astype(np.float32))
+# The hand carries the real wrist a little way up under the forearm, so turning it never opens a gap. Only the inside
+# of the wrist goes along (the arm shrunk 10px from its outline): turned, it stays hidden under the forearm instead of
+# showing a bump or a second outline. A flat-colour disc used to do this and showed as a knob and a seam.
+inside = np.asarray(Image.fromarray(arm[..., 3]).filter(ImageFilter.MinFilter(21)).filter(ImageFilter.GaussianBlur(1.5))).astype(np.float32) / 255
+reach_in = mask([(290, 300), (338, 300), (338, 760), (290, 760)], 3, size)
+hand = cut(arm, np.maximum(hand_m, inside * reach_in))
 sleeve = cut(arm, 1 - hand_m)
 left = mask([(0, 0), (ELBOW[0], 0), (ELBOW[0], H), (0, H)], 1, size)
 fore = cut(sleeve, np.maximum(left, disc(*ELBOW, 62)))
