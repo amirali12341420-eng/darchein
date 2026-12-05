@@ -82,8 +82,19 @@ def key_overlays(key):
     if regions:
         # the hat is the added region highest in the picture, the collar (with its bell) the rest
         regions.sort(key=lambda r: np.argwhere(r)[:, 0].mean())
-        result['hat'] = overlay(a, regions[0])
-        result['collar'] = overlay(a, np.any(regions[1:], axis=0)) if len(regions) > 1 else None
+        if key == 'pin' and len(regions) == 1:
+            # The tip of this hat and the top of the strap touch in the source edit.
+            # Split the keyed overlay at their join in the pin frame before transferring it to stretch.
+            split = round(204 * zoom)
+            combined = overlay(a, regions[0])
+            hat = combined.copy()
+            hat[split:, :, 3] = 0
+            collar = combined.copy()
+            collar[:split, :, 3] = 0
+            result.update(hat=hat, collar=collar)
+        else:
+            result['hat'] = overlay(a, regions[0])
+            result['collar'] = overlay(a, np.any(regions[1:], axis=0)) if len(regions) > 1 else None
     bow = added(b, ref) if b is not None else []
     result['bow'] = overlay(b, np.any(bow, axis=0)) if bow else None
     # back to cell size, alpha from the soft mask
