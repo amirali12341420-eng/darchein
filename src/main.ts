@@ -85,6 +85,7 @@ const badgeListEl = document.querySelector<HTMLElement>('#badge-list')!;
 const badgeToast = document.querySelector<HTMLElement>('#badge-toast')!;
 const badgeArt = Object.values(import.meta.glob<string>('../assets/badges/badges.webp', { eager: true, query: '?url', import: 'default' }))[0] ?? '';
 const badgeArt2 = Object.values(import.meta.glob<string>('../assets/badges/badges-2.webp', { eager: true, query: '?url', import: 'default' }))[0] ?? '';
+const badgeArt3 = Object.values(import.meta.glob<string>('../assets/badges/badges-3.webp', { eager: true, query: '?url', import: 'default' }))[0] ?? '';
 const thumbnails = import.meta.glob<string>('../assets/shop/*.webp', { eager: true, query: '?url', import: 'default' });
 const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
 const numberFormat = new Intl.NumberFormat('fa-IR');
@@ -296,12 +297,12 @@ function badgeIcon(badge: Badge) {
   const art = document.createElement('span');
   art.className = 'badge-art';
   art.setAttribute('aria-hidden', 'true');
-  // icons 0-11 are on the first sheet (4x3), 12 onward on the second (4x2)
-  const second = badge.icon >= 12;
-  const icon = second ? badge.icon - 12 : badge.icon;
-  art.style.backgroundImage = `url(${second ? badgeArt2 : badgeArt})`;
-  art.style.backgroundSize = second ? '400% 200%' : '';
-  art.style.backgroundPosition = `${(icon % 4) * (100 / 3)}% ${Math.floor(icon / 4) * (second ? 100 : 50)}%`;
+  // icons 0-11 are on the first sheet (4x3), 12-19 on the second (4x2), 20 onward on the third (one row of 4)
+  const sheet = badge.icon >= 20 ? 3 : badge.icon >= 12 ? 2 : 1;
+  const icon = badge.icon - (sheet === 3 ? 20 : sheet === 2 ? 12 : 0);
+  art.style.backgroundImage = `url(${sheet === 3 ? badgeArt3 : sheet === 2 ? badgeArt2 : badgeArt})`;
+  art.style.backgroundSize = sheet === 3 ? '400% 100%' : sheet === 2 ? '400% 200%' : '';
+  art.style.backgroundPosition = `${(icon % 4) * (100 / 3)}% ${sheet === 3 ? 0 : Math.floor(icon / 4) * (sheet === 2 ? 100 : 50)}%`;
   return art;
 }
 
@@ -1911,7 +1912,7 @@ async function showGift(kind: GiftKind, day: string) {
   try {
     await kitchen.presentGift(kind, reduceMotion.matches, () => {
       if (!collectGift(kind, state.bond, day)) return;
-      state = { ...state, coins: state.coins + giftRules.coins, bond: state.bond + giftRules.extraBond };
+      state = progress(count({ ...state, coins: state.coins + giftRules.coins, bond: state.bond + giftRules.extraBond }, 'gifts'));
       savePet(state);
       showCoinGain(giftRules.coins);
       renderPet();

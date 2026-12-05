@@ -3,7 +3,7 @@ import { catalog } from './shop';
 
 /** Things the game counts so badges can be earned. */
 export type Stat = 'fed' | 'ball' | 'wand' | 'slept' | 'bathed' | 'medicine' | 'days'
-  | 'tttWins' | 'fishPoints' | 'laserCatches' | 'chestWeeks' | 'guessPerfect' | 'wishes' | 'grown';
+  | 'tttWins' | 'fishPoints' | 'laserCatches' | 'chestWeeks' | 'guessPerfect' | 'wishes' | 'grown' | 'gifts';
 
 export interface Badge {
   id: string;
@@ -31,6 +31,7 @@ export const badges: readonly Badge[] = [
   { id: 'week-together', title: 'یک هفته با هم', description: '۷ روز مختلف به دارچین سر بزن.', icon: 10, progress: stat('days', 7) },
   { id: 'glutton', title: 'شکمو', description: '۲۵ بار به دارچین غذا بده.', icon: 11, progress: stat('fed', 25) },
   // second sheet (icons 12 to 19)
+  { id: 'first-gift', title: 'اولین هدیه', description: 'صبر کن تا دارچین برات یه هدیه بیاره.', icon: 20, progress: stat('gifts', 1) },
   { id: 'ttt-champ', title: 'استاد دوز', description: '۱۰ بار دارچین رو توی دوز ببر.', icon: 12, progress: stat('tttWins', 10) },
   { id: 'fisher', title: 'ماهی‌گیر', description: 'روی هم ۱۰۰ امتیاز ماهی‌گیری بگیر.', icon: 13, progress: stat('fishPoints', 100) },
   { id: 'laser-pro', title: 'شکارچی لیزر', description: 'روی هم ۵۰ بار نقطهٔ لیزر رو شکار کن.', icon: 14, progress: stat('laserCatches', 50) },

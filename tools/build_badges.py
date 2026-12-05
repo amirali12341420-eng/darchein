@@ -27,7 +27,7 @@ for region in found:
     ys, xs = np.where(region); boxes.append((xs.min(), ys.min(), xs.max(), ys.max()))
 boxes.sort(key=lambda b: (round(b[1] / 150), b[0]))
 CELL = 160
-sheet = Image.new('RGBA', (CELL * 4, CELL * (COUNT // 4)), (0, 0, 0, 0))
+sheet = Image.new('RGBA', (CELL * 4, CELL * max(1, -(-COUNT // 4))), (0, 0, 0, 0))
 image = Image.fromarray(art)
 for i, (l, t, r, b) in enumerate(boxes):
     size = max(r - l, b - t) + 8
