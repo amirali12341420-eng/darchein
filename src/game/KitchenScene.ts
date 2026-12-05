@@ -144,6 +144,8 @@ export class KitchenScene extends Phaser.Scene {
   /** A prop that follows her palm: the thermometer or the medicine bottle. */
   private handProp!: Phaser.GameObjects.Image;
   private giftInHand?: Phaser.GameObjects.Image;
+  /** A gift she carries in her mouth while she walks it over. */
+  private giftInMouth?: Phaser.GameObjects.Image;
   private handPropOffset = { x: 0, y: 0 };
   private wand!: Phaser.GameObjects.Image;
   private plant!: Phaser.GameObjects.Image;
@@ -340,6 +342,7 @@ export class KitchenScene extends Phaser.Scene {
       const { x, y } = this.owner.palm();
       this.giftInHand.setPosition(x, y);
     }
+    if (this.giftInMouth) this.holdInMouth(this.giftInMouth);
     if (this.asleep && !this.still) {
       // slow sleeping breaths, and a little "z" now and then
       const breath = 1 + Math.sin(time / 900) * 0.012;
@@ -886,20 +889,34 @@ export class KitchenScene extends Phaser.Scene {
     const { owner, kittenRig: kitten } = this;
     // where she sits for «گل یا پوچ»: far enough out that the owner's arm reaches forward instead of folding over her chest
     const seat = guessSpot;
+    const flower = kind === 'flower';
+    if (!flower) {
+      // she has picked up the yarn: the one on the floor goes with her
+      this.ball.setVisible(false);
+      this.ballShadow.setVisible(false);
+    }
     if (!reducedMotion) {
-      await this.walkTo(seat.x + pawOffset.right, seat.y);
+      // she walks it over in her mouth, then sits up and offers it in her paw
+      this.giftInMouth = flower
+        ? this.add.image(0, 0, 'gift-flower').setOrigin(12 / 56, 74 / 78).setScale(0.62 * kittenMotionScale)
+        : this.add.image(0, 0, this.ball.texture.key).setOrigin(0.5, 0.35).setDisplaySize(30, 30);
+      this.giftInMouth.setDepth(3);
+      this.holdInMouth(this.giftInMouth);
+      try {
+        await this.walkTo(seat.x + pawOffset.right, seat.y);
+      } finally {
+        this.giftInMouth.destroy();
+        this.giftInMouth = undefined;
+      }
     }
     this.sitAt(seat);
     this.ghost.setVisible(false);
-    const flower = kind === 'flower';
     const grip = kitten.bodyPoint(guessArt.crop.x + 290 / guessArt.scale, guessArt.crop.y + 236 / guessArt.scale);
     const prop = this.add.image(grip.x, grip.y, flower ? 'gift-flower' : this.ball.texture.key).setDepth(3);
     this.showGuessPose(flower ? 'right-flower' : 'right-empty', 0);
     if (flower) {
       prop.setOrigin(12 / 56, 74 / 78).setScale(kitten.root.scaleX / guessArt.scale).setVisible(false);
     } else {
-      this.ball.setVisible(false);
-      this.ballShadow.setVisible(false);
       prop.setOrigin(0.5, 0.8).setDisplaySize(36, 36);
     }
 
@@ -932,6 +949,21 @@ export class KitchenScene extends Phaser.Scene {
       else await this.moveArm(restingArm, 430);
       await this.goHome(reducedMotion);
     }
+  }
+
+  /**
+   * Puts a carried gift at her mouth on the walking frames. The mouth sits at about (238, 170) of each 256px walk cell
+   * facing right on every frame; the flower's stem goes in her mouth with the bloom out in front.
+   */
+  private holdInMouth(prop: Phaser.GameObjects.Image) {
+    const k = this.kitten;
+    const walking = k.visible && k.texture.key === walkKey && Number(k.frame.name) < walkFrameCount;
+    prop.setVisible(walking);
+    if (!walking) return;
+    const facing = k.flipX ? -1 : 1;
+    const scale = k.scaleX;
+    prop.setPosition(k.x + (238 - motionFrameSize / 2) * scale * facing, k.y + (170 - motionFrameSize) * scale + 4)
+      .setFlipX(k.flipX).setAngle(prop.texture.key === 'gift-flower' ? 58 * facing : 0);
   }
 
   /** Which closed paw a tap is nearest to, if it lands on the kitten's chest at all. */
