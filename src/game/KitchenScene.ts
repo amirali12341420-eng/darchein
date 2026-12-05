@@ -17,6 +17,8 @@ import shopArt from './shop.json';
 import type { PetState, Tease } from './feeding';
 import type { GiftKind } from './gift';
 import giftFlower from '../../assets/objects/gifts/flower.webp';
+import lapNapSit from '../../assets/characters/owner/lap-nap-sit.webp';
+import lapNapAsleep from '../../assets/characters/owner/lap-nap-asleep.webp';
 
 export const roomSize = { width: 720, height: 900 };
 /** How much wall shows above the room on a tall phone screen; the game view is the room plus this strip. */
@@ -84,12 +86,18 @@ const nightStrength = 0.42;
 /** Everything moves at this fraction of the speed it was designed at, for a calmer feel. */
 const pace = 0.82;
 
+// Lap nap poses use the existing owner's head and floor anchors.
+const lapNapPlate = { size: 1024, x: 512, y: 973.5 };
+const lapNapCat = { x: 430, y: 718 };
+const lapNapApproach = { x: 350, y: floorY - 2 };
+
 type TouchZone = 'head' | 'body' | 'belly' | 'nose';
 type KitchenEvents = {
   onReady: () => void; onLoadProgress?: (value: number) => void; onFloorTap: (x: number) => void; onPawTap: (paw: Paw) => void; onLoadError: () => void;
   /** Whether a finger on the kitten should pet her now (nothing else is playing). */
   canTouch?: () => boolean;
   onStroke?: (distance: number) => void; onBoop?: () => void; onTickle?: () => void; onScrubbed?: () => void; onTouchStart?: () => void;
+  onLapNapTouch?: () => void;
 };
 
 export class KitchenScene extends Phaser.Scene {
@@ -151,6 +159,7 @@ export class KitchenScene extends Phaser.Scene {
   private sleeper!: Phaser.GameObjects.Image;
   private blanket!: Phaser.GameObjects.Image;
   private nextSnore = 0;
+  private lapNapPose?: Phaser.GameObjects.Image;
 
   constructor(private readonly eventsBridge: KitchenEvents) {
     super('kitchen');
@@ -165,6 +174,8 @@ export class KitchenScene extends Phaser.Scene {
     for (const [key, url] of Object.entries(uiIcons)) this.load.image(`ui-${key}`, url);
     this.load.image('bedroom-day', feedingAssets.bedroomDay);
     this.load.image('bedroom-night', feedingAssets.bedroomNight);
+    this.load.image('lap-nap-sit', lapNapSit);
+    this.load.image('lap-nap-asleep', lapNapAsleep);
     this.load.image('bedroom-props', feedingAssets.bedroomProps);
     this.load.image('bathroom', feedingAssets.bathroom);
     this.load.image('bath-props', feedingAssets.bathProps);
@@ -266,6 +277,10 @@ export class KitchenScene extends Phaser.Scene {
         if (paw) this.eventsBridge.onPawTap(paw);
         return;
       }
+      if (this.lapNapContains(pointer.worldX, pointer.worldY)) {
+        this.eventsBridge.onLapNapTouch?.();
+        return;
+      }
       const zone = this.zoneAt(pointer.worldX, pointer.worldY);
       if (zone && (this.eventsBridge.canTouch?.() ?? false)) {
         this.touch = { zone, last: { x: pointer.worldX, y: pointer.worldY }, distance: 0, hearts: 0 };
@@ -308,6 +323,7 @@ export class KitchenScene extends Phaser.Scene {
     this.owner.draw(time, this.still);
     this.positionWish();
     this.syncWear();
+    this.breatheOnLap(time);
     if (this.holdingSponge) {
       const palm = this.owner.palm();
       this.sponge.setPosition(palm.x - 6, palm.y + 8);
@@ -368,6 +384,105 @@ export class KitchenScene extends Phaser.Scene {
     }
     await this.wait(1100);
     kitten.reset();
+  }
+
+  // Lap nap: the combined sleep plate receives the kitten as it climbs up.
+  async beginLapNap(reducedMotion: boolean, signal: AbortSignal) {
+    const root = this.owner.root;
+    const pose = this.lapNapPose ??= this.add.image(root.x, root.y, 'lap-nap-sit').setDepth(1)
+      .setOrigin(lapNapPlate.x / lapNapPlate.size, lapNapPlate.y / lapNapPlate.size);
+    const size = lapNapPlate.size * root.scaleX;
+    pose.setTexture('lap-nap-sit').setDisplaySize(size, size).setVisible(false);
+
+    if (!reducedMotion) {
+      await this.walkTo(lapNapApproach.x, lapNapApproach.y);
+      if (signal.aborted) return false;
+      this.liftLapKittenLayers(true);
+      pose.setVisible(true).setAlpha(0);
+      this.tweens.add({ targets: root, alpha: 0, duration: 200 });
+      this.tweens.add({ targets: pose, alpha: 1, duration: 200 });
+      await this.wait(220);
+      if (signal.aborted) return false;
+
+      await this.moveLapKitten(true);
+      if (signal.aborted) return false;
+    }
+
+    this.kittenRig.root.setVisible(false);
+    this.kitten.stop().setVisible(false);
+    this.ghost.setVisible(false);
+    this.kittenShadow.setVisible(false);
+    root.setAlpha(0);
+    pose.setTexture('lap-nap-asleep').setVisible(true).setAlpha(1);
+    return true;
+  }
+
+  async endLapNap(reducedMotion: boolean) {
+    const root = this.owner.root;
+    const pose = this.lapNapPose;
+    this.kittenShadow.setVisible(true);
+    if (!reducedMotion && pose?.visible) {
+      const wasSleeping = pose.texture.key === 'lap-nap-asleep';
+      const size = lapNapPlate.size * root.scaleX;
+      pose.setTexture('lap-nap-sit').setDisplaySize(size, size);
+      if (wasSleeping) await this.moveLapKitten(false);
+      this.sitAt({ x: lapNapApproach.x + 30, y: lapNapApproach.y });
+      this.ghost.setVisible(false);
+      this.tweens.add({ targets: pose, alpha: 0, duration: 200 });
+      this.tweens.add({ targets: root, alpha: 1, duration: 200 });
+      await this.wait(220);
+    }
+    pose?.setVisible(false);
+    root.setAlpha(1);
+    this.liftLapKittenLayers(false);
+    this.kittenRig.reset();
+    await this.goHome(reducedMotion);
+  }
+
+  private liftLapKittenLayers(on: boolean) {
+    this.kitten.setDepth(on ? 2 : 0);
+    for (const wear of this.wearSprites) wear.setDepth(on ? 3 : 0);
+  }
+
+  private moveLapKitten(up: boolean): Promise<void> {
+    const lap = this.lapNapCatCentre();
+    const progress = { t: up ? 0 : 1 };
+    const sprite = this.kitten.stop().setVisible(true).setFlipX(!up).setOrigin(0.5, 1);
+    this.ghost.setVisible(false);
+    const place = () => {
+      const t = progress.t;
+      sprite.setTexture(playKey, t > 0.55 ? playFrames.pin : playFrames.leap);
+      sprite.setPosition(
+        Phaser.Math.Linear(lapNapApproach.x, lap.x, t),
+        Phaser.Math.Linear(lapNapApproach.y, lap.y + 44, t) - Math.sin(t * Math.PI) * 18,
+      ).setScale(kittenMotionScale * (1 - 0.3 * t));
+    };
+    place();
+    return new Promise((resolve) => this.tweens.add({
+      targets: progress, t: up ? 1 : 0, duration: 340, ease: 'Sine.easeInOut', onUpdate: place,
+      onComplete: () => resolve(),
+    }));
+  }
+
+  private lapNapCatCentre() {
+    const root = this.owner.root;
+    return {
+      x: root.x + (lapNapCat.x - lapNapPlate.x) * root.scaleX,
+      y: root.y + (lapNapCat.y - lapNapPlate.y) * root.scaleX,
+    };
+  }
+
+  private lapNapContains(x: number, y: number) {
+    if (!this.lapNapPose?.visible || this.lapNapPose.texture.key !== 'lap-nap-asleep') return false;
+    const centre = this.lapNapCatCentre();
+    const scale = this.owner.root.scaleX;
+    return Math.abs(x - centre.x) <= 165 * scale && Math.abs(y - centre.y) <= 120 * scale;
+  }
+
+  private breatheOnLap(time: number) {
+    const pose = this.lapNapPose;
+    if (!pose?.visible || pose.texture.key !== 'lap-nap-asleep') return;
+    pose.scaleY = pose.scaleX * (this.still ? 1 : 1 + Math.sin(time / 1000) * 0.007);
   }
 
   /** Into the bed, under the blanket, lights down. */
