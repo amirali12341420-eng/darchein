@@ -625,6 +625,10 @@ export class KitchenScene extends Phaser.Scene {
     this.pawsOpen = false;
     const hit = paw === flower;
     this.showGuessPose(`${paw}-${hit ? 'flower' : 'empty'}`, reducedMotion ? 0 : 160);
+    // she laughs at a right guess and is caught out by an empty paw
+    const { owner } = this;
+    owner.joy = hit;
+    owner.surprised = !hit;
     if (!reducedMotion) {
       const kitten = this.kittenRig;
       const full = kitten.root.scaleY;
@@ -635,9 +639,16 @@ export class KitchenScene extends Phaser.Scene {
       }
     }
     await this.wait(reducedMotion ? 700 : 1100);
-    if (hit) return;
+    if (hit) {
+      owner.joy = false;
+      return;
+    }
+    // the flower turns up in the other paw and she sees the funny side
     this.showGuessPose(`${flower}-flower`, reducedMotion ? 0 : 200);
+    owner.surprised = false;
+    owner.joy = true;
     await this.wait(reducedMotion ? 700 : 1000);
+    owner.joy = false;
   }
 
   /** Back to the ordinary sitting kitten and home. */

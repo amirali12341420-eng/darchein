@@ -13,12 +13,12 @@ def plate(name): return key(next(SRC.glob(name + '.*')), warm=1.0)
 
 torso = plate('torso')
 parts = {'torso': (torso, .72)}
-# Hair that falls over the shoulder sits above the arm, so the top of the arm disappears under it as she reaches.
-HAIR = [(318, 330), (440, 330), (452, 420), (446, 520), (318, 540)]
+# The curtain of long hair on her left side sits above the arm, so the upper arm comes out from behind it as she reaches.
+HAIR = [(296, 320), (446, 320), (456, 440), (450, 560), (430, 690), (296, 700)]
 if HAIR:
     dark = (torso[..., :3].max(axis=2) < 118).astype(np.uint8) * 255
     dark = np.asarray(Image.fromarray(dark).filter(ImageFilter.MaxFilter(5)).filter(ImageFilter.MinFilter(3)).filter(ImageFilter.GaussianBlur(1))) / 255
-    parts['hair'] = (cut(torso, dark * mask(HAIR, 6)), .72)
+    parts['hair'] = (cut(torso, dark * mask(HAIR, 4)), .72)
 
 # Faces: every expression plate is the body plate with only the face changed, so the face patch is wherever any of
 # them differs from the body, inside the head, grown a little and feathered so its edge never shows.
@@ -51,8 +51,14 @@ left = mask([(0, 0), (ELBOW[0], 0), (ELBOW[0], H), (0, H)], 1, size)
 fore = cut(sleeve, np.maximum(left, disc(*ELBOW, 62)))
 upper = cut(sleeve, np.maximum(1 - left, disc(*ELBOW, 60)))
 # The drawn shoulder is a big round cap; fade the upper arm out before it so the arm comes out from behind her hair.
-fade = np.clip((880 - np.arange(W, dtype=np.float32)) / 40, 0, 1)[None, :]
+fade = np.clip((885 - np.arange(W, dtype=np.float32)) / 30, 0, 1)[None, :]
 upper = cut(upper, fade)
+# The drawn deltoid bulges far above the line from the elbow to the shoulder joint; keep the upper arm a tapered tube
+# there so nothing round swings out over her chest when the arm points down.
+yy, xx = np.mgrid[0:H, 0:W].astype(np.float32)
+line = 525 - (xx - 600) * 0.25
+hump = np.clip((yy - (line - 10)) / 14, 0, 1)
+upper = cut(upper, np.where(xx > 660, hump, 1))
 for name, art in {'hand': hand, 'forearm': fore, 'upperArm': upper}.items(): parts[name] = (art, .42)
 
 pack(parts, ROOT / 'assets/characters/owner/owner-rig.webp', ROOT / 'src/game/owner-rig.json')
