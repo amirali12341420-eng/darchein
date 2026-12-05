@@ -19,6 +19,9 @@ import type { GiftKind } from './gift';
 import giftFlower from '../../assets/objects/gifts/flower.webp';
 import lapNapSit from '../../assets/characters/owner/lap-nap-sit.webp';
 import lapNapAsleep from '../../assets/characters/owner/lap-nap-asleep.webp';
+import lapWearHat from '../../assets/characters/owner/lap-nap-wear-hat.webp';
+import lapWearCollar from '../../assets/characters/owner/lap-nap-wear-collar.webp';
+import lapWearBow from '../../assets/characters/owner/lap-nap-wear-bow.webp';
 
 export const roomSize = { width: 720, height: 900 };
 /** How much wall shows above the room on a tall phone screen; the game view is the room plus this strip. */
@@ -162,6 +165,8 @@ export class KitchenScene extends Phaser.Scene {
   private blanket!: Phaser.GameObjects.Image;
   private nextSnore = 0;
   private lapNapPose?: Phaser.GameObjects.Image;
+  /** Her hat and neckwear drawn on the lap-nap plate, one layer per slot. */
+  private lapWear: Phaser.GameObjects.Image[] = [];
 
   constructor(private readonly eventsBridge: KitchenEvents) {
     super('kitchen');
@@ -178,6 +183,9 @@ export class KitchenScene extends Phaser.Scene {
     this.load.image('bedroom-night', feedingAssets.bedroomNight);
     this.load.image('lap-nap-sit', lapNapSit);
     this.load.image('lap-nap-asleep', lapNapAsleep);
+    this.load.image('lap-wear-hat', lapWearHat);
+    this.load.image('lap-wear-collar', lapWearCollar);
+    this.load.image('lap-wear-bow', lapWearBow);
     this.load.image('bedroom-props', feedingAssets.bedroomProps);
     this.load.image('bathroom', feedingAssets.bathroom);
     this.load.image('bath-props', feedingAssets.bathProps);
@@ -326,6 +334,7 @@ export class KitchenScene extends Phaser.Scene {
     this.positionWish();
     this.syncWear();
     this.breatheOnLap(time);
+    this.syncLapWear();
     if (this.holdingSponge) {
       const palm = this.owner.palm();
       this.sponge.setPosition(palm.x - 6, palm.y + 8);
@@ -480,6 +489,24 @@ export class KitchenScene extends Phaser.Scene {
     const centre = this.lapNapCatCentre();
     const scale = this.owner.root.scaleX;
     return Math.abs(x - centre.x) <= 165 * scale && Math.abs(y - centre.y) <= 120 * scale;
+  }
+
+  /** What she wears stays on while she sleeps on the lap: layers cut to the lap plate, moved and breathing with it. */
+  private syncLapWear() {
+    const pose = this.lapNapPose;
+    const asleep = Boolean(pose?.visible && pose.texture.key === 'lap-nap-asleep');
+    [this.worn.head, this.worn.neck].forEach((id, slot) => {
+      const base = id ? shopItem(id)?.base ?? id : undefined;
+      const key = id && this.textures.exists(`lap-wear-${id}`) ? `lap-wear-${id}` : `lap-wear-${base}`;
+      const layer = this.lapWear[slot];
+      if (!asleep || !pose || !id || !this.textures.exists(key)) {
+        layer?.setVisible(false);
+        return;
+      }
+      const image = layer ?? (this.lapWear[slot] = this.add.image(0, 0, key).setDepth(pose.depth + 0.1));
+      image.setTexture(key).setVisible(true).setOrigin(pose.originX, pose.originY).setPosition(pose.x, pose.y)
+        .setScale(pose.scaleX, pose.scaleY).setAlpha(pose.alpha);
+    });
   }
 
   private breatheOnLap(time: number) {
@@ -1296,6 +1323,15 @@ export class KitchenScene extends Phaser.Scene {
       const canvas = recolor(source, 0, 0, source.width, source.height, motionFrom, to, motionBand);
       const size = sheet === playKey ? { frameWidth: play.cell.width, frameHeight: play.cell.height } : { frameWidth: motionFrameSize, frameHeight: motionFrameSize };
       this.textures.addSpriteSheet(key, canvas as unknown as HTMLImageElement, size);
+    }
+    // the same item on the lap-nap plate, drawn in the warmer colours of the moving plates
+    const lapKey = `lap-wear-${id}`;
+    if (!this.textures.exists(lapKey) && this.textures.exists(`lap-wear-${entry.base}`)) {
+      const source = this.textures.get(`lap-wear-${entry.base}`).getSourceImage() as HTMLImageElement;
+      // the hat and bow layers hold only the item: turn all of it (the bow on this plate is a muted green); the collar
+      // keeps the band so its gold bell stays gold
+      const whole = entry.base === 'collar' ? undefined : { minSat: 0.5 };
+      this.textures.addCanvas(lapKey, recolor(source, 0, 0, source.width, source.height, motionFrom, to, motionBand, whole));
     }
   }
 

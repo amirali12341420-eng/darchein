@@ -27,8 +27,13 @@ function hsvToRgb(h: number, s: number, v: number): [number, number, number] {
 
 const distance = (a: number, b: number) => Math.abs(((a - b + 540) % 360) - 180);
 
-/** Copies a region of an image into a canvas with the hue band around `from` turned to `to`. */
-export function recolor(source: CanvasImageSource, sx: number, sy: number, w: number, h: number, from: number, to: number, band = 32): HTMLCanvasElement {
+/**
+ * Copies a region of an image into a canvas with the hue band around `from` turned to `to`.
+ * `whole`: the image holds only the item, so every coloured pixel turns (whites and greys stay), and colours paler
+ * than `minSat` are brought up to it so a muted item still reads as the new colour.
+ */
+export function recolor(source: CanvasImageSource, sx: number, sy: number, w: number, h: number, from: number, to: number, band = 32,
+  whole?: { minSat: number }): HTMLCanvasElement {
   const canvas = document.createElement('canvas');
   canvas.width = w;
   canvas.height = h;
@@ -40,6 +45,17 @@ export function recolor(source: CanvasImageSource, sx: number, sy: number, w: nu
   for (let i = 0; i < px.length; i += 4) {
     if (px[i + 3] === 0) continue;
     const [hue, sat, val] = rgbToHsv(px[i]!, px[i + 1]!, px[i + 2]!);
+    if (whole) {
+      // whites and creams (the pom-pom, the bow's dots) stay as they are
+      if (sat < 0.1 || val < 0.12 || (sat < 0.3 && val > 0.78)) continue;
+      // a muted, dark item is lifted a little too, or a bright new colour turns out dull (a red bow came out plum)
+      const lift = sat < 0.35 ? 1.3 : 1;
+      const [r, g, b] = hsvToRgb(to, Math.max(sat, whole.minSat * Math.min(1, sat / 0.25)), Math.min(1, val * lift));
+      px[i] = r;
+      px[i + 1] = g;
+      px[i + 2] = b;
+      continue;
+    }
     if (sat < 0.18) continue;
     const off = distance(hue, from);
     if (off > band) continue;
