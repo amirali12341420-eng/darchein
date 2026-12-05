@@ -733,7 +733,19 @@ body { padding: 0; display: block; min-block-size: 100svh; background: #d9cfbb; 
 .dock-button:active > span { transform: translateY(2px) scale(0.95); box-shadow: 0 1px 0 #d8c39b, 0 3px 8px #3f2f2726; }
 .dock-button[aria-expanded='true'] > span, .dock-button.control-selected > span { background: linear-gradient(#fff2df, #f6cfa0); box-shadow: 0 3px 0 #dba569, 0 6px 14px #3f2f2726; transform: translateY(-3px); }
 .dock-button:disabled, .dock-button[aria-disabled] { opacity: 0.55; cursor: wait; }
-.game-room[data-guess] ~ .dock, .game-room[data-game] ~ .dock, .game-room[data-guess] ~ .room-tabs, .game-room[data-game] ~ .room-tabs { visibility: hidden; }
+.game-room:is([data-guess], [data-game]) ~ :is(.dock, .room-tabs, .room-feedback) { display: none; }
+.game-room:is([data-game='laser'], [data-game='fish']) { touch-action: none; }
+
+/* Mini-game controls reserve their own space so they cannot cover the kitten or intercept taps on the floor. */
+.panel:is(.guess-tray, .mini-tray, .ttt-tray) {
+  position: relative; inset: auto; margin: 0.35rem 0.6rem 0.45rem;
+}
+.mini-tray {
+  display: grid; grid-template-columns: 1fr auto; align-items: center;
+}
+.mini-tray :is(.guess-head, .guess-hint) { grid-column: 1 / -1; }
+.mini-time { font-size: 1.15rem; text-align: start; }
+.mini-tray .guess-quit { margin: 0; }
 
 /* tab bar */
 .tabbar {
@@ -794,7 +806,7 @@ body { padding: 0; display: block; min-block-size: 100svh; background: #d9cfbb; 
 }
 
 /* Tic-tac-toe */
-.ttt-board { direction: ltr; display: grid; grid-template-columns: repeat(3, 1fr); gap: 0.4rem; inline-size: min(100%, 15rem); margin: 0 auto; }
+.ttt-board { direction: ltr; display: grid; grid-template-columns: repeat(3, 1fr); gap: 0.4rem; inline-size: min(100%, 12rem, 27svh); margin: 0 auto; }
 .ttt-cell { aspect-ratio: 1; border: 0; border-radius: 1rem; background: #f3e8d2; display: grid; place-items: center; padding: 0; cursor: pointer; touch-action: manipulation; box-shadow: inset 0 -3px 0 #e3d3b1; }
 .ttt-cell img { inline-size: 70%; block-size: 70%; object-fit: contain; animation: ttt-in 260ms var(--ease-out); }
 .ttt-cell:disabled { cursor: default; }
@@ -804,6 +816,16 @@ body { padding: 0; display: block; min-block-size: 100svh; background: #d9cfbb; 
 .ttt-actions .pet-button { min-block-size: 2.6rem; padding-inline: 1rem; }
 .ttt-actions .pet-button[hidden] { display: none; }
 .ttt-actions .guess-quit { margin: 0; }
+@media (max-height: 740px) {
+  .ttt-tray {
+    display: grid; grid-template-columns: minmax(0, 1fr) min(51%, 12rem);
+    gap: 0.4rem; align-items: center;
+  }
+  .ttt-tray .guess-head { flex-wrap: wrap; }
+  .ttt-tray .guess-hint { margin-block-end: 0; }
+  .ttt-board { grid-column: 2; grid-row: 1 / span 3; inline-size: 100%; }
+  .ttt-actions { flex-wrap: wrap; margin-block-start: 0; }
+}
 @media (prefers-reduced-motion: reduce) { .ttt-cell img { animation: none; } }
 
 /* Daily reward chest */

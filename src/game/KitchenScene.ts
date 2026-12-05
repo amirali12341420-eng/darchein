@@ -29,6 +29,7 @@ const walkFrameCount = 8;
 const halfSitFrame = 8;
 const playKey = 'kitten-play';
 const playFrames = { crouch: 0, wiggle: 1, leap: 2, pin: 3, bat: 4, stretch: 5 };
+const stretchInset = play.cell.width / 2;
 /** Distance from the sprite's centre to the tip of the front paw in the grounded play frames, facing right. */
 const basePlayToe = (300 - play.cell.width / 2) * 1.06;
 let playToe = basePlayToe;
@@ -301,6 +302,7 @@ export class KitchenScene extends Phaser.Scene {
     }
     this.kittenRig.draw(time, this.still);
     this.owner.draw(time, this.still);
+    this.positionWish();
     this.syncWear();
     if (this.holdingSponge) {
       const palm = this.owner.palm();
@@ -364,12 +366,12 @@ export class KitchenScene extends Phaser.Scene {
   async sleep(reducedMotion: boolean): Promise<void> {
     const { owner } = this;
     const kitten = this.kittenRig;
-    const into = { x: bed.x - bed.width * 0.42, y: floorY - 2 };
+    const into = { x: bed.x - bed.width * 0.2, y: floorY - 2 };
 
     if (!reducedMotion) {
       await this.yawn(false);
-      await this.walkTo(into.x + pawOffset.right, into.y);
-      this.kitten.setVisible(false);
+      await this.walkTo(into.x, into.y);
+      this.kitten.stop().setVisible(false);
       this.kittenShadow.setVisible(false);
       this.sleeper.setVisible(true).setAlpha(0);
       this.tweens.add({ targets: this.sleeper, alpha: 1, duration: 220 });
@@ -419,9 +421,9 @@ export class KitchenScene extends Phaser.Scene {
     await this.wait(200);
 
     this.tweens.add({ targets: this.sleeper, alpha: 0, duration: 200 });
-    this.showPlayFrame(playFrames.stretch, seat.x + 40, false);
     await this.wait(200);
     this.sleeper.setVisible(false);
+    this.showPlayFrame(playFrames.stretch, Math.max(seat.x + 65, stretchInset * kittenMotionScale), false);
     await this.wait(600);
     await this.sitDown(seat);
     await this.yawn(false);
@@ -898,18 +900,31 @@ export class KitchenScene extends Phaser.Scene {
   /** A thought bubble over her head showing what she wants. */
   showWish(icon: string) {
     this.hideWish(false);
-    const head = this.kittenRig.crown();
-    const bubble = this.add.container(head.x + 70 * growth, head.y - 70 * growth).setDepth(6);
+    const bubble = this.add.container().setDepth(6);
+    const content = this.add.container();
     const cloud = this.add.graphics();
     cloud.fillStyle(0xfffaf0, 1).lineStyle(3, 0x8a7a6c, 0.5);
     cloud.fillRoundedRect(-38, -36, 76, 66, 30).strokeRoundedRect(-38, -36, 76, 66, 30);
     cloud.fillCircle(-30, 38, 9).strokeCircle(-30, 38, 9).fillCircle(-46, 52, 5).strokeCircle(-46, 52, 5);
-    bubble.add(cloud);
-    if (this.textures.exists(`ui-${icon}`)) bubble.add(this.add.image(0, -3, `ui-${icon}`).setDisplaySize(54, 54));
-    bubble.setScale(0.2).setAlpha(0);
-    this.tweens.add({ targets: bubble, scale: 1, alpha: 1, duration: 320, ease: 'Back.easeOut' });
-    this.tweens.add({ targets: bubble, y: bubble.y - 8, duration: 1300, yoyo: true, repeat: -1, ease: 'Sine.easeInOut', delay: 320 });
+    content.add(cloud);
+    if (this.textures.exists(`ui-${icon}`)) content.add(this.add.image(0, -3, `ui-${icon}`).setDisplaySize(54, 54));
+    bubble.add(content);
     this.wishBubble = bubble;
+    this.positionWish();
+    if (!this.still) {
+      bubble.setScale(0.2).setAlpha(0);
+      this.tweens.add({ targets: bubble, scale: 1, alpha: 1, duration: 320, ease: 'Back.easeOut' });
+      this.tweens.add({ targets: content, y: -8, duration: 1300, yoyo: true, repeat: -1, ease: 'Sine.easeInOut', delay: 320 });
+    }
+  }
+
+  private positionWish() {
+    const bubble = this.wishBubble;
+    if (!bubble) return;
+    const rig = this.kittenRig;
+    const head = rig.crown();
+    bubble.setPosition(head.x + 70 * growth, head.y - 70 * growth);
+    bubble.setVisible(rig.root.visible && !this.kitten.visible && !this.asleep);
   }
 
   hideWish(granted: boolean) {
@@ -917,6 +932,11 @@ export class KitchenScene extends Phaser.Scene {
     if (!bubble) return;
     this.wishBubble = undefined;
     this.tweens.killTweensOf(bubble);
+    this.tweens.killTweensOf(bubble.getAt(0));
+    if (this.still || !bubble.visible) {
+      bubble.destroy();
+      return;
+    }
     if (granted) this.sparkle(bubble.x, bubble.y);
     this.tweens.add({ targets: bubble, scale: granted ? 1.4 : 0.2, alpha: 0, duration: 260, onComplete: () => bubble.destroy() });
   }
@@ -956,10 +976,11 @@ export class KitchenScene extends Phaser.Scene {
       return;
     }
     if (kind === 'stretch') {
-      await this.standUp(true);
-      this.showPlayFrame(playFrames.stretch, home.x + pawOffset.right, false);
+      const x = Math.max(home.x + pawOffset.right, stretchInset * kittenMotionScale);
+      await this.walkTo(x, home.y);
+      this.showPlayFrame(playFrames.stretch, x, false);
       await this.wait(1100);
-      await this.sitDown(home);
+      await this.goHome(false);
       kitten.mouth = 'yawn';
       await this.wait(700);
       kitten.mouth = 'rest';
@@ -1292,10 +1313,16 @@ export class KitchenScene extends Phaser.Scene {
     const kitten = this.kittenRig;
     await this.comeForCare(reducedMotion);
     const mouth = () => kitten.point(580, 440);
+    const atMouth = () => {
+      const { x, y } = mouth();
+      return this.owner.reach({ x: x + 12, y: y - 4 }, -62);
+    };
     this.holdProp('medicine', { x: -14, y: -8 }, 24, -38);
-    if (!reducedMotion) {
+    if (reducedMotion) {
+      Object.assign(this.owner.arm, atMouth());
+    } else {
       await this.moveArm(this.owner.reach({ x: mouth().x + 34, y: mouth().y - 10 }, -50), 480);
-      await this.moveArm(this.owner.reach({ x: mouth().x + 12, y: mouth().y - 4 }, -62), 220);
+      await this.moveArm(atMouth(), 220);
     }
     kitten.mouth = 'yuck';
     if (!reducedMotion) this.tweens.add({ targets: kitten.pose, headX: -6, tilt: -5, duration: 160, yoyo: true, repeat: 2 });
