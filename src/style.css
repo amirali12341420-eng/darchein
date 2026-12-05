@@ -133,6 +133,7 @@ h2 { font-size: 1rem; line-height: 1.4; font-weight: 800; }
   text-align: center;
 }
 .shop-card img { inline-size: 4.5rem; block-size: 4.5rem; object-fit: contain; }
+.shop-card .swatch { margin-block: 1.15rem; }
 .shop-card strong { font-size: 0.9rem; }
 .shop-card small { color: var(--muted); font-size: 0.75rem; }
 .shop-card button {
@@ -187,6 +188,7 @@ h2 { font-size: 1rem; line-height: 1.4; font-weight: 800; }
 .badge-meter span { display: block; block-size: 100%; background: #c9a24a; }
 .badge-toast {
   position: fixed;
+  pointer-events: none;
   inset: max(0.75rem, env(safe-area-inset-top)) 0.75rem auto;
   z-index: 20;
   display: flex;
@@ -204,6 +206,7 @@ h2 { font-size: 1rem; line-height: 1.4; font-weight: 800; }
   box-shadow: 0 0.6rem 1.6rem #23332a55;
   animation: toast-in 3200ms var(--ease-out) both;
 }
+.badge-toast[hidden] { display: none; }
 .badge-toast .badge-art { inline-size: 2.2rem; }
 @keyframes toast-in {
   0% { opacity: 0; transform: translateY(-1rem); }
@@ -828,9 +831,12 @@ body { padding: 0; display: block; min-block-size: 100svh; background: #d9cfbb; 
 .ttt-actions .pet-button { min-block-size: 2.6rem; padding-inline: 1rem; }
 .ttt-actions .pet-button[hidden] { display: none; }
 .ttt-actions .guess-quit { margin: 0; }
+.game-room[data-game='ttt'] .pet-line {
+  inset-block-start: auto; inset-block-end: 0.3rem; pointer-events: none;
+}
 @media (max-height: 740px) {
   .game-room:is([data-guess], [data-game='ttt']) .room-hud .pet-meters { visibility: hidden; }
-  .game-room:is([data-guess], [data-game='ttt']) .pet-line {
+  .game-room[data-guess] .pet-line {
     inset-block-start: auto; inset-block-end: 0.3rem; pointer-events: none;
   }
   .ttt-tray {
@@ -886,7 +892,7 @@ body { padding: 0; display: block; min-block-size: 100svh; background: #d9cfbb; 
 .wardrobe-items { display: flex; gap: 0.5rem; overflow-x: auto; padding: 0.4rem 0.1rem 0.5rem; scroll-snap-type: x mandatory; }
 .wardrobe-card { flex: none; inline-size: 5.4rem; display: grid; justify-items: center; gap: 0.2rem; padding: 0.5rem 0.2rem; border: 2px solid transparent; border-radius: 1rem; background: #f6ecd7; color: var(--ink); font: 700 0.72rem/1.4 Vazirmatn, Tahoma, sans-serif; cursor: pointer; scroll-snap-align: start; touch-action: manipulation; }
 .wardrobe-card[aria-pressed='true'] { border-color: var(--green); background: #eef3e6; }
-.wardrobe-card .swatch { inline-size: 2.2rem; block-size: 2.2rem; border-radius: 50%; box-shadow: inset 0 -3px 0 #0002, 0 2px 4px #0002; display: grid; place-items: center; }
+.swatch { inline-size: 2.2rem; block-size: 2.2rem; border-radius: 50%; box-shadow: inset 0 -3px 0 #0002, 0 2px 4px #0002; display: grid; place-items: center; }
 .wardrobe-card .swatch img { inline-size: 1.6rem; }
 .wardrobe-card small { color: var(--muted); font-weight: 600; font-size: 0.68rem; }
 .wardrobe-card[data-worn] small { color: var(--green); }
