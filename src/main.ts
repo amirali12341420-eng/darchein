@@ -17,6 +17,7 @@ import { catMove, completing, emptyBoard, outcome, tttReward, type Board } from 
 import { chestRewards, chestToday, openChest } from './game/chest';
 import { goldCentre, markNeedlePlayed, needlePlayedToday, needleRules, scoreStop } from './game/needle';
 import { grow, growthPoints, growthProgress, growthStages, stageOf, type GrowthAction } from './game/growth';
+import { collectGift, giftRules, giftText, loadGift, nextGift, recordGiftCare, type GiftKind } from './game/gift';
 import { addXp, countPet, daysTogether, levelReward, loadLevel, xpFor, xpToNext } from './game/level';
 import { addPhoto, albumLimit, deletePhoto, framePhoto, listPhotos, type Photo } from './game/album';
 import { chime, chomp, click, coin, meow, miss as missSound, pauseSound, purr, setSound, shutter, soundOn, splash, unlockSound } from './game/sound';
@@ -403,7 +404,7 @@ function throwBall(target?: number, wand = false) {
   const result = playBall(state);
   state = result.kind === 'played' ? progress(reward(result.state, wand ? 'wand' : 'ball'), wand ? 'wand' : 'ball') : result.state;
   if (result.kind === 'played' && !wand) daily('ball');
-  if (result.kind === 'played' && wand) { growUp('wand'); fulfillWish('play'); }
+  if (result.kind === 'played' && wand) { growUp('wand'); fulfillWish('play'); recordGiftCare(); }
   savePet(state);
   if (result.kind === 'tired') {
     void play(ballButton, 'دارچین خمیازه می‌کشه…', result.message, () => kitchen.yawn(reduceMotion.matches), pick(lines.ball.exhausted));
@@ -508,6 +509,7 @@ async function endGuess(finished: boolean) {
   guessWaiting = false;
   renderGuess();
   if (finished) {
+    recordGiftCare();
     state = progress(finishGame(state));
     if (hits === rounds) state = progress(count(state, 'guessPerfect'));
     savePet(state);
@@ -619,6 +621,7 @@ sleepButton.addEventListener('click', () => {
   if (!ready || busy || room !== 'bedroom') return;
   if (state.asleep) {
     const result = wakeUp(state);
+    recordGiftCare();
     state = progress(reward(result.state, 'wake'));
     savePet(state);
     void play(sleepButton, 'چراغ‌ها روشن می‌شن…', result.message, () => kitchen.wake(reduceMotion.matches),
@@ -662,6 +665,7 @@ medicineButton.addEventListener('click', () => {
     if (result.kind === 'not-needed') speak(pick(lines.health.noMedicine));
     return;
   }
+  recordGiftCare();
   void play(medicineButton, 'چند قطره دارو برای دارچین…', result.message, () => kitchen.giveMedicine(reduceMotion.matches), pick(lines.health.medicine));
 });
 
@@ -888,7 +892,7 @@ const photoDelete = document.querySelector<HTMLButtonElement>('#photo-delete')!;
 let photoUrls: string[] = [];
 let shownPhoto: Photo | null = null;
 
-async function takePhoto(caption = '', automatic = false) {
+async function takePhoto(caption = '', automatic = false, photoLine?: string) {
   const scene = document.querySelector<HTMLCanvasElement>('#room-view canvas');
   if (!ready || !scene) return;
   try {
@@ -903,13 +907,20 @@ async function takePhoto(caption = '', automatic = false) {
     void cameraFlash.offsetWidth;
     cameraFlash.classList.add('show');
     if (!automatic && !busy) say('عکس توی آلبوم ذخیره شد.');
-    if (!automatic) speak(pick(lines.photo));
+    if (!automatic) speak(photoLine ?? pick(lines.photo));
     daily('photo');
   } catch {
     if (!automatic) say('عکس ذخیره نشد. دوباره امتحان کن.');
   }
 }
-cameraButton.addEventListener('click', () => void takePhoto());
+cameraButton.addEventListener('click', () => {
+  const gift = giftPhoto;
+  if (gift) {
+    void takePhoto(giftText.caption[gift], false, pick(giftText.photo[gift]));
+  } else {
+    void takePhoto();
+  }
+});
 
 
 async function renderAlbum() {
@@ -1118,6 +1129,7 @@ async function playFingerGame(game: GameName, button: HTMLButtonElement) {
     savePet(state);
     if (result.coins > 0) showCoinGain(result.coins);
     if (game === 'laser') daily('laser'); else if (score > 0) daily('fish', score);
+    recordGiftCare();
     if (score > 0) state = progress(count(state, game === 'laser' ? 'laserCatches' : 'fishPoints', score));
     miniTray.hidden = true;
     delete gameRoom.dataset.game;
@@ -1390,6 +1402,7 @@ async function catTurn() {
 function finishIfOver() {
   const result = outcome(tttBoard);
   if (!result) return false;
+  recordGiftCare();
   tttOver = true;
   if (result.winner !== 'draw') tttTally[result.winner] += 1;
   if (result.winner === 'you') state = progress(count(state, 'tttWins'));
@@ -1740,6 +1753,7 @@ const careGrowth: Partial<Record<DailyAction, GrowthAction>> = { feed: 'feed', p
 const careWish: Partial<Record<DailyAction, WishKind>> = { feed: 'food', pet: 'pet', ball: 'play', laser: 'play', fish: 'play', guessHit: 'play', bath: 'bath', sleep: 'sleep' };
 function afterCare(action: DailyAction) {
   lastActivity = Date.now();
+  if (action === 'feed' || action === 'pet' || action === 'ball' || action === 'bath' || action === 'sleep') recordGiftCare();
   if (action === 'feed') firstMeal();
   const g = careGrowth[action];
   if (g) growUp(g);
@@ -1799,6 +1813,46 @@ window.setInterval(() => {
 }, 2000);
 
 // ---------------------------------------------------------------------------------------------------
+// Gifts: count completed care and games, then offer the present at an idle break in the kitchen.
+let giftPhoto: GiftKind | null = null;
+
+function tryGift(): boolean {
+  if (room !== 'kitchen') return false;
+  const day = dayKey();
+  const kind = nextGift(loadGift(), state.bond, day);
+  if (!kind) return false;
+  void showGift(kind, day);
+  return true;
+}
+
+async function showGift(kind: GiftKind, day: string) {
+  busy = true;
+  gameRoom.dataset.busy = 'true';
+  lockControls(true);
+  try {
+    await kitchen.presentGift(kind, reduceMotion.matches, () => {
+      if (!collectGift(kind, state.bond, day)) return;
+      state = { ...state, coins: state.coins + giftRules.coins, bond: state.bond + giftRules.extraBond };
+      savePet(state);
+      showCoinGain(giftRules.coins);
+      renderPet();
+      speak(pick(giftText.handover[kind]));
+      giftPhoto = kind;
+      cameraButton.classList.add('gift-photo');
+      return () => {
+        giftPhoto = null;
+        cameraButton.classList.remove('gift-photo');
+      };
+    });
+  } finally {
+    busy = false;
+    delete gameRoom.dataset.busy;
+    lockControls(false);
+    renderPet();
+  }
+}
+
+// ---------------------------------------------------------------------------------------------------
 // Little things she does on her own when nobody is doing anything: stretch, chase her tail, a butterfly or a dust bunny.
 const idleKinds = ['stretch', 'butterfly', 'dust', 'tail', 'look', 'butterfly', 'dust'] as const;
 let nextIdleAt = Date.now() + 15_000;
@@ -1807,6 +1861,7 @@ window.setInterval(() => {
   if (!ready || busy || state.asleep || shelf || gameRoom.dataset.game || document.hidden || now < nextIdleAt || quietForTests()) return;
   if (now - lastActivity < 8_000 || document.querySelector('dialog[open]') || tutorialOpen()) return;
   nextIdleAt = now + 14_000 + Math.random() * 12_000;
+  if (tryGift()) return;
   const kind = idleKinds[Math.floor(Math.random() * idleKinds.length)]!;
   busy = true;
   gameRoom.dataset.busy = 'true';
