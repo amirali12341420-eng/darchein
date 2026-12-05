@@ -5,3 +5,6 @@ dist/
 .claude/settings.local.json
 # The first handoff package; everything in it is in the repository itself.
 darchein-handoff.zip
+
+# Photos of real people used as art references stay on this Mac.
+reference/
