@@ -6,7 +6,7 @@ set -e
 cd "$(dirname "$0")/.."
 npx vite build --base ./
 work=$(mktemp -d)
-gh repo clone amirali12341420-eng/darchein "$work" -- --quiet --branch gh-pages
+gh repo clone amirali12341420-eng/darchein "$work" -- --quiet --branch gh-pages --single-branch --depth 1
 find "$work" -mindepth 1 -maxdepth 1 ! -name .git -exec rm -rf {} +
 cp -R dist/. "$work"/
 touch "$work/.nojekyll"
