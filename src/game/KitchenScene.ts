@@ -769,7 +769,8 @@ export class KitchenScene extends Phaser.Scene {
   // Gift: bring the seated kitten within reach, then hand the same prop from her paw to the owner.
   async presentGift(kind: GiftKind, reducedMotion: boolean, onHandover: () => (() => void) | undefined) {
     const { owner, kittenRig: kitten } = this;
-    const seat = { x: 329, y: floorY - 2 };
+    // where she sits for «گل یا پوچ»: far enough out that the owner's arm reaches forward instead of folding over her chest
+    const seat = guessSpot;
     if (!reducedMotion) {
       await this.walkTo(seat.x + pawOffset.right, seat.y);
     }
