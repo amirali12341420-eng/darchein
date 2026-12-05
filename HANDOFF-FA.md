@@ -116,7 +116,7 @@ npm run build
 
 بازی به‌صورت یک صفحهٔ claude.ai روی https://claude.ai/artifact/Q3i1P5foCgwjAaSPa2bmBF گذاشته شده تا بدون وای‌فای مشترک روی آیفون تست شود. کاربر آن را «Anyone with the link» کرده است. برای به‌روز کردن: `npx vite build --base ./ --outDir <پوشه>`، بعد `python3 tools/make_web_page.py <پوشه>`، و `darchein.html` را با همهٔ فایل‌های `assets` کنارش دوباره روی همان نشانی منتشر کن. ذخیرهٔ بازی در این نسخه جدا از نسخهٔ محلی است.
 
-**GitHub Pages (نسخهٔ اصلی آنلاین):** https://amirali12341420-eng.github.io/darchein/ — مخزن عمومی `amirali12341420-eng/darchein` فقط فایل‌های ساخته‌شدهٔ بازی را دارد. برای به‌روزرسانی: `zsh tools/deploy_pages.sh` (به `gh` واردشده نیاز دارد). Netlify نیمه‌کاره ماند چون حساب کاربر تیم نداشت.
+**GitHub Pages (نسخهٔ اصلی آنلاین):** https://amirali12341420-eng.github.io/darchein/ — مخزن عمومی `amirali12341420-eng/darchein`: شاخهٔ `main` کل پروژه (کد، تصویرها، ابزارها و مستندات) و شاخهٔ `gh-pages` نسخهٔ ساخته‌شدهٔ سایت. پوشهٔ پروژه خودش مخزن git است و برای push از `git -c credential.helper= -c 'credential.helper=!gh auth git-credential' push` استفاده شده. برای به‌روزرسانی: `zsh tools/deploy_pages.sh` (به `gh` واردشده نیاز دارد). Netlify نیمه‌کاره ماند چون حساب کاربر تیم نداشت.
 
 **Netlify:** برای نسخهٔ مستقل، `netlify.toml` پوشهٔ `dist` را منتشر می‌کند. `public/` آیکون‌ها و `manifest.webmanifest` را دارد و تگ‌های `apple-mobile-web-app-*` در `index.html` باعث می‌شوند «Add to Home Screen» در آیفون بازی را تمام‌صفحه باز کند. به‌روزرسانی: `npx vite build --base ./` و بعد `npx netlify-cli deploy --prod --dir dist`. ورود به Netlify با حساب خود کاربر است. ذخیرهٔ بازی در هر نشانی جداست.
 
