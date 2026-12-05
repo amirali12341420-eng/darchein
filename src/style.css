@@ -733,10 +733,14 @@ body { padding: 0; display: block; min-block-size: 100svh; background: #d9cfbb; 
 .dock-button:active > span { transform: translateY(2px) scale(0.95); box-shadow: 0 1px 0 #d8c39b, 0 3px 8px #3f2f2726; }
 .dock-button[aria-expanded='true'] > span, .dock-button.control-selected > span { background: linear-gradient(#fff2df, #f6cfa0); box-shadow: 0 3px 0 #dba569, 0 6px 14px #3f2f2726; transform: translateY(-3px); }
 .dock-button:disabled, .dock-button[aria-disabled] { opacity: 0.55; cursor: wait; }
-.game-room:is([data-guess], [data-game]) ~ :is(.dock, .room-tabs, .room-feedback) { display: none; }
+.game-room:is([data-guess], [data-game]) ~ :is(.dock, .room-tabs) { display: none; }
 .game-room:is([data-game='laser'], [data-game='fish']) { touch-action: none; }
 
-/* Mini-game controls reserve their own space so they cannot cover the kitten or intercept taps on the floor. */
+/* Mini-game panels and feedback sit below the playfield, outside its touch area. */
+.game-room:is([data-guess], [data-game]) ~ .room-feedback {
+  position: relative; inset: auto; margin: 0.35rem 0.6rem 0;
+  min-block-size: calc(3.2em + 0.7rem); display: grid; align-content: center;
+}
 .panel:is(.guess-tray, .mini-tray, .ttt-tray) {
   position: relative; inset: auto; margin: 0.35rem 0.6rem 0.45rem;
 }
@@ -817,6 +821,10 @@ body { padding: 0; display: block; min-block-size: 100svh; background: #d9cfbb; 
 .ttt-actions .pet-button[hidden] { display: none; }
 .ttt-actions .guess-quit { margin: 0; }
 @media (max-height: 740px) {
+  .game-room:is([data-guess], [data-game='ttt']) .room-hud .pet-meters { visibility: hidden; }
+  .game-room:is([data-guess], [data-game='ttt']) .pet-line {
+    inset-block-start: auto; inset-block-end: 0.3rem; pointer-events: none;
+  }
   .ttt-tray {
     display: grid; grid-template-columns: minmax(0, 1fr) min(51%, 12rem);
     gap: 0.4rem; align-items: center;

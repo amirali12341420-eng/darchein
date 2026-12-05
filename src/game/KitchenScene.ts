@@ -29,7 +29,7 @@ const walkFrameCount = 8;
 const halfSitFrame = 8;
 const playKey = 'kitten-play';
 const playFrames = { crouch: 0, wiggle: 1, leap: 2, pin: 3, bat: 4, stretch: 5 };
-const stretchInset = play.cell.width / 2;
+const playFrameHalfWidth = play.cell.width / 2;
 /** Distance from the sprite's centre to the tip of the front paw in the grounded play frames, facing right. */
 const basePlayToe = (300 - play.cell.width / 2) * 1.06;
 let playToe = basePlayToe;
@@ -37,7 +37,7 @@ const guessKey = 'kitten-guess';
 /** Where the kitten sits for «گل یا پوچ», between her home and the owner so both paws are easy to reach. */
 const guessSpot = { x: 250, y: 800 };
 /** Floor areas the finger games use, kept clear of the owner on the right. */
-const laserArea = { left: 50, right: 340, top: 770, bottom: 830 };
+const laserArea = { right: 340, top: 770, bottom: 830 };
 const fishArea = { left: 60, right: 330 };
 /** How much the blue night tint shows in the evening while the lights are on (full night is `nightStrength`). */
 const eveningShade = 0.16;
@@ -293,7 +293,7 @@ export class KitchenScene extends Phaser.Scene {
     if (this.playing === 'laser' && this.laserDot) {
       // left alone, the dot wanders; the jitter keeps it alive like a real pointer
       if (time - this.laserMovedAt > 1400) {
-        this.laserTarget = { x: Phaser.Math.Between(laserArea.left, laserArea.right), y: Phaser.Math.Between(laserArea.top, laserArea.bottom) };
+        this.laserTarget = { x: Phaser.Math.Between(this.laserLeft(), laserArea.right), y: Phaser.Math.Between(laserArea.top, laserArea.bottom) };
         this.laserMovedAt = time;
       }
       const ease = Math.min(1, delta / 60);
@@ -423,7 +423,7 @@ export class KitchenScene extends Phaser.Scene {
     this.tweens.add({ targets: this.sleeper, alpha: 0, duration: 200 });
     await this.wait(200);
     this.sleeper.setVisible(false);
-    this.showPlayFrame(playFrames.stretch, Math.max(seat.x + 65, stretchInset * kittenMotionScale), false);
+    this.showPlayFrame(playFrames.stretch, Math.max(seat.x + 65, playFrameHalfWidth * kittenMotionScale), false);
     await this.wait(600);
     await this.sitDown(seat);
     await this.yawn(false);
@@ -771,11 +771,16 @@ export class KitchenScene extends Phaser.Scene {
   /** A finger on the floor moves the laser dot, or the kitten in the fish game. */
   private steer(pointer: Phaser.Input.Pointer) {
     if (this.playing === 'laser') {
-      this.laserTarget = { x: Phaser.Math.Clamp(pointer.worldX, laserArea.left, laserArea.right), y: Phaser.Math.Clamp(pointer.worldY, laserArea.top, laserArea.bottom) };
+      this.laserTarget = { x: Phaser.Math.Clamp(pointer.worldX, this.laserLeft(), laserArea.right), y: Phaser.Math.Clamp(pointer.worldY, laserArea.top, laserArea.bottom) };
       this.laserMovedAt = this.time.now;
     } else if (this.playing === 'fish') {
       this.fishGoal = Phaser.Math.Clamp(pointer.worldX, fishArea.left, fishArea.right);
     }
+  }
+
+  /** Leftmost dot the kitten can reach with its paw while its whole jump frame stays on screen. */
+  private laserLeft() {
+    return Math.ceil(playFrameHalfWidth * kittenMotionScale - (playToe - 10));
   }
 
   /** Ears up and head tilted while she listens to the player's voice. */
@@ -976,7 +981,7 @@ export class KitchenScene extends Phaser.Scene {
       return;
     }
     if (kind === 'stretch') {
-      const x = Math.max(home.x + pawOffset.right, stretchInset * kittenMotionScale);
+      const x = Math.max(home.x + pawOffset.right, playFrameHalfWidth * kittenMotionScale);
       await this.walkTo(x, home.y);
       this.showPlayFrame(playFrames.stretch, x, false);
       await this.wait(1100);
@@ -1073,12 +1078,14 @@ export class KitchenScene extends Phaser.Scene {
       const f = (rigFrames.frames as Record<string, { u: number; v: number; w: number; h: number }>)[rigName];
       if (f) this.textures.addCanvas(rigKey, recolor(this.textures.get('kitten-rig').getSourceImage() as CanvasImageSource, f.u, f.v, f.w, f.h, from, to, band));
     }
+    // The moving plates use a warmer leather red. Keep the range clear of the bell's gold.
+    const [motionFrom, motionBand] = entry.base === 'collar' ? [15, 11] : [from, band];
     for (const sheet of [walkKey, 'kitten-motion', playKey]) {
       const baseKey = `${sheet}-wear-${entry.base}`;
       const key = `${sheet}-wear-${id}`;
       if (this.textures.exists(key) || !this.textures.exists(baseKey)) continue;
       const source = this.textures.get(baseKey).getSourceImage() as HTMLImageElement;
-      const canvas = recolor(source, 0, 0, source.width, source.height, from, to, band);
+      const canvas = recolor(source, 0, 0, source.width, source.height, motionFrom, to, motionBand);
       const size = sheet === playKey ? { frameWidth: play.cell.width, frameHeight: play.cell.height } : { frameWidth: motionFrameSize, frameHeight: motionFrameSize };
       this.textures.addSpriteSheet(key, canvas as unknown as HTMLImageElement, size);
     }
@@ -1110,17 +1117,21 @@ export class KitchenScene extends Phaser.Scene {
     this.playing = 'laser';
     this.gameEnd = this.time.now + seconds * 1000;
     let catches = 0;
+    const minCentre = playFrameHalfWidth * kittenMotionScale;
+    const maxCentre = roomSize.width - minCentre;
+    const pawReach = playToe - 10;
 
     while (this.time.now < this.gameEnd) {
       const target = this.laserTarget;
       const from = kitten.root.visible ? kitten.root.x : this.kitten.x;
-      const toLeft = target.x < from;
+      // When there's no room to jump right toward the dot, approach it from the right.
+      const toLeft = target.x < from || target.x - pawReach < minCentre;
       const side = toLeft ? 1 : -1;
-      const pin = target.x + side * (playToe - 10);
-      if (Math.abs(from - pin) > 150) {
+      const pin = target.x + side * pawReach;
+      if (from < minCentre || from > maxCentre || Math.abs(from - pin) > 150) {
         // trot part of the way, then look again: the dot may have moved
         const step = Phaser.Math.Clamp(pin + side * 90, from - 170, from + 170);
-        await this.walkTo(step, floorY - 2);
+        await this.walkTo(Phaser.Math.Clamp(step, minCentre, maxCentre), floorY - 2);
         continue;
       }
       if (kitten.root.visible) await this.standUp(!toLeft);
@@ -1137,8 +1148,8 @@ export class KitchenScene extends Phaser.Scene {
       }
       if (this.time.now >= this.gameEnd) break;
       // pounce where the dot is now
-      const aim = this.laserTarget.x + side * (playToe - 10);
-      const land = Phaser.Math.Clamp(aim, laserArea.left + 40, laserArea.right + 30);
+      const aim = this.laserTarget.x + side * pawReach;
+      const land = Phaser.Math.Clamp(aim, minCentre, maxCentre);
       this.showPlayFrame(playFrames.leap, startX, toLeft);
       const hop = { t: 0 };
       await new Promise<void>((resolve) => {
@@ -1154,7 +1165,7 @@ export class KitchenScene extends Phaser.Scene {
       });
       this.kittenShadow.setScale(1);
       this.showPlayFrame(playFrames.pin, land, toLeft);
-      const paw = land - side * (playToe - 10);
+      const paw = land - side * pawReach;
       if (Math.abs(this.laserTarget.x - paw) < 48) {
         catches += 1;
         onCatch(catches);
@@ -1162,7 +1173,7 @@ export class KitchenScene extends Phaser.Scene {
         this.showHeart({ x: paw, y: floorY - 120 });
         // the dot slips out from under her paw
         const away = paw + (paw < 240 ? 1 : -1) * Phaser.Math.Between(120, 200);
-        this.laserTarget = { x: Phaser.Math.Clamp(away, laserArea.left, laserArea.right), y: Phaser.Math.Between(laserArea.top, laserArea.bottom) };
+        this.laserTarget = { x: Phaser.Math.Clamp(away, this.laserLeft(), laserArea.right), y: Phaser.Math.Between(laserArea.top, laserArea.bottom) };
         this.laserMovedAt = this.time.now;
         await this.wait(420);
         this.owner.joy = false;
