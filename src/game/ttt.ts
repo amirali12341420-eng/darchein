@@ -7,7 +7,7 @@ export type Board = Mark[];
 
 const lines = [[0, 1, 2], [3, 4, 5], [6, 7, 8], [0, 3, 6], [1, 4, 7], [2, 5, 8], [0, 4, 8], [2, 4, 6]];
 
-/** Rules proposed to the owner, waiting for approval. */
+/** Rules approved by the game's owner. */
 export const tttRules = { winCoins: 5, drawCoins: 2, paidWinsPerDay: 3, blockChance: 0.75 } as const;
 
 export function emptyBoard(): Board {
@@ -23,7 +23,7 @@ export function outcome(board: Board): { winner: 'cat' | 'you' | 'draw'; line: n
   return board.every(Boolean) ? { winner: 'draw', line: [] } : null;
 }
 
-function completing(board: Board, mark: Mark): number | undefined {
+export function completing(board: Board, mark: Mark): number | undefined {
   for (const line of lines) {
     const marks = line.map((i) => board[i]);
     if (marks.filter((m) => m === mark).length === 2 && marks.includes('')) return line[marks.indexOf('')];

@@ -23,7 +23,7 @@ export const catalog: readonly ShopItem[] = [
   { id: 'collar', label: 'قلادهٔ زنگوله‌دار', price: 20, kind: 'wear', slot: 'neck', note: 'دور گردن' },
   { id: 'bow', label: 'پاپیون خال‌خالی', price: 30, kind: 'wear', slot: 'neck', note: 'دور گردن' },
   { id: 'hat', label: 'کلاه بافتنی', price: 60, kind: 'wear', slot: 'head', note: 'روی سر' },
-  // colour variants, proposed prices waiting for approval
+  // colour variants, priced like their base item (approved)
   { id: 'hat-pink', label: 'کلاه بافتنی صورتی', price: 60, kind: 'wear', slot: 'head', note: 'روی سر', base: 'hat', hue: [35, 335, 30], swatch: '#e58fb1' },
   { id: 'hat-blue', label: 'کلاه بافتنی آبی', price: 60, kind: 'wear', slot: 'head', note: 'روی سر', base: 'hat', hue: [35, 205, 30], swatch: '#6fa3d8' },
   { id: 'collar-blue', label: 'قلادهٔ آبی', price: 20, kind: 'wear', slot: 'neck', note: 'دور گردن', base: 'collar', hue: [10, 212, 16], swatch: '#4f86c6' },

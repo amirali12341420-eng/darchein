@@ -4,7 +4,7 @@
  */
 import { dayKey } from './shop';
 
-/** Rules proposed to the owner, waiting for approval: coins for day 1 to 7 in a row, then the week repeats. */
+/** Rules approved by the game's owner: coins for day 1 to 7 in a row, then the week repeats. */
 export const chestRewards = [20, 25, 30, 35, 40, 50, 70] as const;
 
 const storageKey = 'darchein:chest:v1';

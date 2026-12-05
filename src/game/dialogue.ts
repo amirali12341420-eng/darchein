@@ -83,6 +83,13 @@ export const lines = {
     repeated: ['من از تو بهتر حرف می‌زنم!'],
   },
   photo: ['لبخند! ... از این زاویه خوشگل‌ترم.'],
+  ttt: {
+    start: ['بیا ببینم می‌تونی منو ببری!'],
+    catWins: ['سه تا پنجه، پشت هم! من بردم!'],
+    youWin: ['ای بابا… این دفعه شانس آوردی!'],
+    draw: ['مساوی؟ یه دست دیگه!'],
+    block: ['اینجا رو بستم، هه‌هه!'],
+  },
 } as const;
 
 /** One line from a group, avoiding the line said last time when there is a choice. */

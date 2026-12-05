@@ -13,7 +13,7 @@ import { canPlay, coinsPerHit, finishGame, guess, nextRound, rounds, startGame, 
 import { dailyView, recordDaily, streakCap, streakStep, type DailyAction } from './game/daily';
 import { canPlayGame, finishGame as finishMiniGame, games, type GameName } from './game/minigames';
 import { maxSeconds as voiceSeconds, playAsKitten, startRecording, type Recording } from './game/voice';
-import { catMove, emptyBoard, outcome, tttReward, type Board } from './game/ttt';
+import { catMove, completing, emptyBoard, outcome, tttReward, type Board } from './game/ttt';
 import { chestRewards, chestToday, openChest } from './game/chest';
 import { goldCentre, markNeedlePlayed, needlePlayedToday, needleRules, scoreStop } from './game/needle';
 import { addXp, countPet, daysTogether, levelReward, loadLevel, xpFor, xpToNext } from './game/level';
@@ -1337,7 +1337,10 @@ async function catTurn() {
   await new Promise((resolve) => window.setTimeout(resolve, reduceMotion.matches ? 300 : 700 + Math.random() * 500));
   kitchen.tttThink(false);
   if (!tttTray.hidden && !tttOver) {
-    tttBoard[catMove(tttBoard)] = 'cat';
+    const threat = completing(tttBoard, 'you');
+    const move = catMove(tttBoard);
+    tttBoard[move] = 'cat';
+    if (threat === move && !outcome(tttBoard)) speak(pick(lines.ttt.block));
     meow('ask');
     if (finishIfOver()) return;
     tttTurn = 'you';
@@ -1362,6 +1365,7 @@ function finishIfOver() {
   renderTtt(result.line);
   renderPet();
   void kitchen.tttReact(result.winner);
+  speak(pick(result.winner === 'cat' ? lines.ttt.catWins : result.winner === 'you' ? lines.ttt.youWin : lines.ttt.draw));
   tttStarter = tttStarter === 'you' ? 'cat' : 'you';
   tttAgain.hidden = false;
   return true;
@@ -1377,6 +1381,7 @@ tttButton.addEventListener('click', () => {
   tttStarter = 'you';
   tttTray.hidden = false;
   say(`دوز با ${petName}! هر کی سه تا پشت هم بچینه برده.`);
+  speak(pick(lines.ttt.start));
   startTttRound();
 });
 tttAgain.addEventListener('click', () => startTttRound());

@@ -4,7 +4,7 @@
  */
 import { dayKey } from './shop';
 
-/** Rules proposed to the owner, waiting for approval. */
+/** Rules approved by the game's owner. */
 export const needleRules = { gold: 30, silver: 15, miss: 5, goldWidth: 36, silverWidth: 30, degreesPerSecond: 240 } as const;
 
 const storageKey = 'darchein:needle:v1';
