@@ -40,12 +40,28 @@ async function decode(blob: Blob): Promise<HTMLImageElement> {
   }
 }
 
+function subjectCrop(image: HTMLImageElement) {
+  const { border, footer } = snapshotFrame;
+  const sceneWidth = image.naturalWidth - 2 * border;
+  const sceneHeight = image.naturalHeight - border - footer;
+  // Keep both faces and the kitten's paws in view, ending just past the owner's knees.
+  return {
+    x: border + sceneWidth * 0.04, y: border + sceneHeight * 0.51,
+    width: sceneWidth * 0.89, height: sceneHeight * 0.46,
+  };
+}
+
 export async function growthCard(before: Photo, today: { image: Blob; time: number }, name: string, days: number, stage: string): Promise<Blob> {
   const [thenImage, todayImage] = await Promise.all([decode(before.image), decode(today.image)]);
   await document.fonts.ready;
+  const panelWidth = 346;
+  const panelTop = 109;
+  const todayCrop = subjectCrop(todayImage);
+  const panelHeight = Math.round(panelWidth * todayCrop.height / todayCrop.width);
+  const panelBottom = panelTop + panelHeight;
   const canvas = document.createElement('canvas');
   canvas.width = 780;
-  canvas.height = 802;
+  canvas.height = panelBottom + 173;
   const c = canvas.getContext('2d')!;
   c.fillStyle = '#fbf6ea';
   c.beginPath();
@@ -62,25 +78,29 @@ export async function growthCard(before: Photo, today: { image: Blob; time: numb
     { img: todayImage, x: 32, title: growthAlbumText.now, time: today.time },
   ];
   for (const { img, x, title, time } of panels) {
-    const { border, footer } = snapshotFrame;
-    const w = img.naturalWidth - 2 * border;
-    const h = img.naturalHeight - border - footer;
+    const crop = subjectCrop(img);
+    const scale = Math.min(panelWidth / crop.width, panelHeight / crop.height);
+    const width = crop.width * scale;
+    const height = crop.height * scale;
+    const centre = x + panelWidth / 2;
     c.save();
     c.beginPath();
-    c.roundRect(x, 109, 346, 520, 20);
+    c.roundRect(x, panelTop, panelWidth, panelHeight, 20);
     c.clip();
-    c.drawImage(img, border, border, w, h, x, 109, 346, 520);
+    c.fillStyle = '#efe5cc';
+    c.fillRect(x, panelTop, panelWidth, panelHeight);
+    c.drawImage(img, crop.x, crop.y, crop.width, crop.height, centre - width / 2, panelTop + (panelHeight - height) / 2, width, height);
     c.restore();
     c.fillStyle = '#49382f';
     c.font = '800 30px Vazirmatn, Tahoma, sans-serif';
-    c.fillText(title, x + 173, 674);
+    c.fillText(title, centre, panelBottom + 45);
     c.fillStyle = '#765f50';
     c.font = '600 23px Vazirmatn, Tahoma, sans-serif';
-    c.fillText(persianDate.format(time), x + 173, 712, 320);
+    c.fillText(persianDate.format(time), centre, panelBottom + 83, 320);
   }
   c.fillStyle = '#376953';
   c.font = '800 27px Vazirmatn, Tahoma, sans-serif';
-  c.fillText(`${growthAlbumText.days(days)} · ${stage}`, 390, 772, 690);
+  c.fillText(`${growthAlbumText.days(days)} · ${stage}`, 390, panelBottom + 143, 690);
   return new Promise((resolve, reject) => canvas.toBlob((blob) => {
     if (blob) resolve(blob);
     else reject(new Error('Could not render the growth card'));
