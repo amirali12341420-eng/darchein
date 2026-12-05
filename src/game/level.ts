@@ -3,7 +3,7 @@
  * and the counters the profile card shows. Kept under its own key, apart from the pet's save.
  */
 
-/** Rules proposed to the owner, waiting for approval. */
+/** Rules approved by the game's owner. */
 export const xpFor = {
   care: 10,       // a care action that paid coins (pet, feed, ball, wand, bath, wake)
   guessHit: 4,    // each right guess in «گل یا پوچ»
