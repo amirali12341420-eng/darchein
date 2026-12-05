@@ -548,9 +548,18 @@ function renderShop() {
       card.className = 'shop-card';
       const owned = state.owned.includes(entry.id);
       if (owned && inUse(state, entry.id)) card.dataset.inUse = 'true';
-      const image = document.createElement('img');
-      image.src = thumbnails[`../assets/shop/${entry.id}.webp`] ?? '';
-      image.alt = '';
+      let art: HTMLElement;
+      if (entry.swatch) {
+        art = document.createElement('span');
+        art.className = 'swatch';
+        art.style.background = entry.swatch;
+        art.setAttribute('aria-hidden', 'true');
+      } else {
+        const image = document.createElement('img');
+        image.src = thumbnails[`../assets/shop/${entry.id}.webp`] ?? '';
+        image.alt = '';
+        art = image;
+      }
       const name = document.createElement('strong');
       name.textContent = entry.label;
       const note = document.createElement('small');
@@ -582,7 +591,7 @@ function renderShop() {
         renderShop();
         shopStatus.textContent = result.message.replaceAll(defaultName, petName);
       });
-      card.append(image, name, note, action);
+      card.append(art, name, note, action);
       grid.append(card);
     }
     shopList.append(heading, grid);
@@ -802,7 +811,7 @@ const kitchen = new KitchenScene({
     kitchen.setGrowth(growthStages[stageOf(growthPoints())]!.size);
     window.setInterval(() => kitchen.setEvening(isEvening()), 60_000);
     // the daily bonus now comes from the chest; a save that already took today's flat bonus skips it
-    if (state.bonusDay !== dayKey() && chestToday()) window.setTimeout(showChest, reduceMotion.matches ? 0 : 900);
+    if (availableChest()) window.setTimeout(showChest, reduceMotion.matches ? 0 : 900);
   },
   onFloorTap(x) {
     throwBall(x);
@@ -1142,6 +1151,7 @@ function renderTasks() {
 
 document.querySelector<HTMLButtonElement>('#tasks-button')!.addEventListener('click', () => {
   renderTasks();
+  tasksChestButton.hidden = !availableChest();
   tasksDialog.showModal();
 });
 document.querySelector<HTMLButtonElement>('#tasks-close')!.addEventListener('click', () => tasksDialog.close());
@@ -1247,8 +1257,12 @@ talkButton.addEventListener('click', async () => {
     }
     const rec = recording;
     const words = await new Promise<AudioBuffer | null>((resolve) => {
-      finishListening = () => void rec.stop().then(resolve);
-      window.setTimeout(() => finishListening?.(), voiceSeconds * 1000 + 100);
+      const finish = () => {
+        window.clearTimeout(timer);
+        void rec.stop().then(resolve);
+      };
+      const timer = window.setTimeout(finish, voiceSeconds * 1000 + 100);
+      finishListening = finish;
     });
     finishListening = null;
     kitchen.listen(false);
@@ -1416,6 +1430,7 @@ let tttTurn: 'you' | 'cat' = 'you';
 let tttStarter: 'you' | 'cat' = 'you';
 let tttTally = { you: 0, cat: 0 };
 let tttOver = false;
+let tttThinkTimer = 0;
 
 function renderTtt(win: number[] = []) {
   tttBoardEl.replaceChildren(...tttBoard.map((mark, i) => {
@@ -1431,7 +1446,7 @@ function renderTtt(win: number[] = []) {
       img.alt = '';
       cell.append(img);
     }
-    cell.addEventListener('click', () => void playerMove(i));
+    cell.addEventListener('click', () => playerMove(i));
     return cell;
   }));
   tttScore.textContent = `تو ${numberFormat.format(tttTally.you)} · ${petName} ${numberFormat.format(tttTally.cat)}`;
@@ -1443,27 +1458,26 @@ function startTttRound() {
   tttTurn = tttStarter;
   tttAgain.hidden = true;
   renderTtt();
-  if (tttTurn === 'cat') void catTurn();
+  if (tttTurn === 'cat') catTurn();
   else tttStatus.textContent = 'نوبت توئه! یه خونه رو انتخاب کن.';
 }
 
-async function playerMove(i: number) {
+function playerMove(i: number) {
   if (tttOver || tttTurn !== 'you' || tttBoard[i]) return;
   tttBoard[i] = 'you';
   click();
   if (finishIfOver()) return;
   tttTurn = 'cat';
   renderTtt();
-  await catTurn();
+  catTurn();
 }
 
-async function catTurn() {
+function catTurn() {
   tttStatus.textContent = `${petName} داره فکر می‌کنه…`;
   renderTtt();
   kitchen.tttThink(true);
-  await new Promise((resolve) => window.setTimeout(resolve, reduceMotion.matches ? 300 : 700 + Math.random() * 500));
-  kitchen.tttThink(false);
-  if (!tttTray.hidden && !tttOver) {
+  tttThinkTimer = window.setTimeout(() => {
+    kitchen.tttThink(false);
     const threat = completing(tttBoard, 'you');
     const move = catMove(tttBoard);
     tttBoard[move] = 'cat';
@@ -1473,7 +1487,7 @@ async function catTurn() {
     tttTurn = 'you';
     tttStatus.textContent = 'نوبت توئه!';
     renderTtt();
-  }
+  }, reduceMotion.matches ? 300 : 700 + Math.random() * 500);
 }
 
 function finishIfOver() {
@@ -1516,6 +1530,7 @@ tttButton.addEventListener('click', () => {
 });
 tttAgain.addEventListener('click', () => startTttRound());
 tttQuit.addEventListener('click', () => {
+  window.clearTimeout(tttThinkTimer);
   tttTray.hidden = true;
   tttOver = true;
   delete gameRoom.dataset.game;
@@ -1529,6 +1544,7 @@ tttQuit.addEventListener('click', () => {
 
 // Daily reward chest
 const chestDialog = document.querySelector<HTMLDialogElement>('#chest')!;
+const tasksChestButton = document.querySelector<HTMLButtonElement>('#tasks-chest-button')!;
 const chestBox = document.querySelector<HTMLButtonElement>('#chest-box')!;
 const chestText = document.querySelector<HTMLElement>('#chest-text')!;
 const chestWeek = document.querySelector<HTMLElement>('#chest-week')!;
@@ -1544,8 +1560,13 @@ function renderChestWeek(run: number, opened: boolean) {
     return day;
   }));
 }
+function availableChest() {
+  // A save that already took today's flat bonus skips the chest.
+  return state.bonusDay === dayKey() ? null : chestToday();
+}
+
 function showChest() {
-  const today = chestToday();
+  const today = availableChest();
   if (!today || chestDialog.open) return;
   chestBox.disabled = false;
   document.querySelector<HTMLElement>('#chest-closed')!.hidden = false;
@@ -1555,6 +1576,7 @@ function showChest() {
   renderChestWeek(today.run, false);
   chestDialog.showModal();
 }
+tasksChestButton.addEventListener('click', showChest);
 chestBox.addEventListener('click', () => {
   const got = openChest();
   if (!got) return;
@@ -1562,6 +1584,7 @@ chestBox.addEventListener('click', () => {
   document.querySelector<HTMLElement>('#chest-closed')!.hidden = true;
   document.querySelector<HTMLElement>('#chest-open')!.hidden = false;
   state = progress({ ...state, coins: state.coins + got.coins, bonusDay: dayKey() }, 'days');
+  tasksChestButton.hidden = true;
   if (got.run === 7) state = progress(count(state, 'chestWeeks'));
   savePet(state);
   renderPet();
