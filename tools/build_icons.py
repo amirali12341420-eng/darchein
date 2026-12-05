@@ -15,6 +15,7 @@ SHEETS = {
     'icons-2.jpeg': ['paw', 'bed', 'thermometer', 'medicine', 'flower', 'laser', 'fish', None, 'house', None, 'pencil', 'coin'],
     'icons-2b.jpeg': [None, None, None, None, None, None, None, 'tease', None, 'speaker', None, None],
     'icons-3.jpeg': ['chest', 'chest-open', 'stopwatch', 'beanie'],
+    'icons-4.jpeg': ['butterfly', 'butterfly-side', 'dust', 'foam'],
 }
 
 def bands(profile, gap=6):

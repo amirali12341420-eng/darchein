@@ -16,6 +16,7 @@ import { maxSeconds as voiceSeconds, playAsKitten, startRecording, type Recordin
 import { catMove, completing, emptyBoard, outcome, tttReward, type Board } from './game/ttt';
 import { chestRewards, chestToday, openChest } from './game/chest';
 import { goldCentre, markNeedlePlayed, needlePlayedToday, needleRules, scoreStop } from './game/needle';
+import { grow, growthPoints, growthProgress, growthStages, stageOf, type GrowthAction } from './game/growth';
 import { addXp, countPet, daysTogether, levelReward, loadLevel, xpFor, xpToNext } from './game/level';
 import { addPhoto, albumLimit, deletePhoto, framePhoto, listPhotos, type Photo } from './game/album';
 import { chime, chomp, click, coin, meow, miss as missSound, pauseSound, purr, setSound, shutter, soundOn, splash, unlockSound } from './game/sound';
@@ -80,6 +81,7 @@ const badgesDialog = document.querySelector<HTMLDialogElement>('#badges')!;
 const badgeListEl = document.querySelector<HTMLElement>('#badge-list')!;
 const badgeToast = document.querySelector<HTMLElement>('#badge-toast')!;
 const badgeArt = Object.values(import.meta.glob<string>('../assets/badges/badges.webp', { eager: true, query: '?url', import: 'default' }))[0] ?? '';
+const badgeArt2 = Object.values(import.meta.glob<string>('../assets/badges/badges-2.webp', { eager: true, query: '?url', import: 'default' }))[0] ?? '';
 const thumbnails = import.meta.glob<string>('../assets/shop/*.webp', { eager: true, query: '?url', import: 'default' });
 const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
 const numberFormat = new Intl.NumberFormat('fa-IR');
@@ -291,8 +293,12 @@ function badgeIcon(badge: Badge) {
   const art = document.createElement('span');
   art.className = 'badge-art';
   art.setAttribute('aria-hidden', 'true');
-  art.style.backgroundImage = `url(${badgeArt})`;
-  art.style.backgroundPosition = `${(badge.icon % 4) * (100 / 3)}% ${Math.floor(badge.icon / 4) * 50}%`;
+  // icons 0-11 are on the first sheet (4x3), 12 onward on the second (4x2)
+  const second = badge.icon >= 12;
+  const icon = second ? badge.icon - 12 : badge.icon;
+  art.style.backgroundImage = `url(${second ? badgeArt2 : badgeArt})`;
+  art.style.backgroundSize = second ? '400% 200%' : '';
+  art.style.backgroundPosition = `${(icon % 4) * (100 / 3)}% ${Math.floor(icon / 4) * (second ? 100 : 50)}%`;
   return art;
 }
 
@@ -397,6 +403,7 @@ function throwBall(target?: number, wand = false) {
   const result = playBall(state);
   state = result.kind === 'played' ? progress(reward(result.state, wand ? 'wand' : 'ball'), wand ? 'wand' : 'ball') : result.state;
   if (result.kind === 'played' && !wand) daily('ball');
+  if (result.kind === 'played' && wand) { growUp('wand'); fulfillWish('play'); }
   savePet(state);
   if (result.kind === 'tired') {
     void play(ballButton, 'دارچین خمیازه می‌کشه…', result.message, () => kitchen.yawn(reduceMotion.matches), pick(lines.ball.exhausted));
@@ -502,6 +509,7 @@ async function endGuess(finished: boolean) {
   renderGuess();
   if (finished) {
     state = progress(finishGame(state));
+    if (hits === rounds) state = progress(count(state, 'guessPerfect'));
     savePet(state);
   }
   await kitchen.endGuess(reduceMotion.matches);
@@ -785,6 +793,7 @@ const kitchen = new KitchenScene({
     // real evening: lamp-lit rooms from 19:00 to 6:00, checked every minute
     const isEvening = () => { const h = new Date().getHours(); return h >= 19 || h < 6; };
     kitchen.setEvening(isEvening(), 0);
+    kitchen.setGrowth(growthStages[stageOf(growthPoints())]!.size);
     window.setInterval(() => kitchen.setEvening(isEvening()), 60_000);
     // the daily bonus now comes from the chest; a save that already took today's flat bonus skips it
     if (state.bonusDay !== dayKey() && chestToday()) window.setTimeout(showChest, reduceMotion.matches ? 0 : 900);
@@ -794,6 +803,29 @@ const kitchen = new KitchenScene({
   },
   onPawTap(paw) {
     void pickPaw(paw);
+  },
+  canTouch() {
+    return ready && !busy && !gameRoom.dataset.game && !gameRoom.dataset.guess && !state.asleep;
+  },
+  onTouchStart() {
+    kittenTouched = true;
+    lastActivity = Date.now();
+  },
+  onStroke(distance) {
+    fingerPet(distance);
+  },
+  onBoop() {
+    meow('ask');
+    speak(pick(lines.touch.boop));
+    tutorialDid('boop');
+  },
+  onTickle() {
+    meow('happy');
+    speak(pick(lines.touch.tickle));
+  },
+  onScrubbed() {
+    tutorialDid('scrub');
+    if (!busy && room === 'bathroom') bathButton.click();
   },
   onLoadError() {
     loadingScreen.remove();
@@ -976,9 +1008,11 @@ function nextNote() {
 }
 
 function daily(action: DailyAction, by = 1) {
+  afterCare(action);
   const result = recordDaily(action, by);
   if (result.coins <= 0) return;
   state = gainXp({ ...state, coins: state.coins + result.coins }, result.finished.length * xpFor.task);
+  for (let i = 0; i < result.finished.length; i++) growUp('task');
   savePet(state);
   showCoinGain(result.coins);
   chime();
@@ -1084,6 +1118,7 @@ async function playFingerGame(game: GameName, button: HTMLButtonElement) {
     savePet(state);
     if (result.coins > 0) showCoinGain(result.coins);
     if (game === 'laser') daily('laser'); else if (score > 0) daily('fish', score);
+    if (score > 0) state = progress(count(state, game === 'laser' ? 'laserCatches' : 'fishPoints', score));
     miniTray.hidden = true;
     delete gameRoom.dataset.game;
     busy = false;
@@ -1218,6 +1253,9 @@ function renderProfile() {
   document.querySelector('#stat-pets')!.textContent = numberFormat.format(level.petted);
   document.querySelector('#stat-badges')!.textContent = numberFormat.format(state.badges?.length ?? 0);
   document.querySelector('#profile-mood')!.textContent = moodText();
+  const stage = growthStages[stageOf(growthPoints())]!;
+  document.querySelector('#profile-stage')!.textContent = stage.name;
+  document.querySelector<HTMLElement>('#profile-growth-fill')!.style.inlineSize = `${Math.round(growthProgress() * 100)}%`;
   const hearts = Math.max(0, Math.min(5, Math.floor(state.bond / 10)));
   document.querySelector('#profile-hearts')!.textContent = '♥'.repeat(hearts) + '♡'.repeat(5 - hearts);
 }
@@ -1267,7 +1305,7 @@ gameRoom.addEventListener('pointerdown', (event) => {
 gameRoom.addEventListener('pointerup', (event) => {
   const start = swipeStart;
   swipeStart = null;
-  if (!start || !ready || busy || gameRoom.dataset.game || gameRoom.dataset.guess) return;
+  if (!start || !ready || busy || gameRoom.dataset.game || gameRoom.dataset.guess || kittenTouched) return;
   const dx = event.clientX - start.x;
   const dy = event.clientY - start.y;
   if (Math.abs(dx) < 60 || Math.abs(dy) > 50 || performance.now() - start.t > 700) return;
@@ -1354,6 +1392,8 @@ function finishIfOver() {
   if (!result) return false;
   tttOver = true;
   if (result.winner !== 'draw') tttTally[result.winner] += 1;
+  if (result.winner === 'you') state = progress(count(state, 'tttWins'));
+  fulfillWish('play');
   const reward = tttReward(result.winner, dayKey());
   state = { ...state, coins: state.coins + reward.coins, bond: state.bond + reward.bond };
   savePet(state);
@@ -1432,6 +1472,7 @@ chestBox.addEventListener('click', () => {
   document.querySelector<HTMLElement>('#chest-closed')!.hidden = true;
   document.querySelector<HTMLElement>('#chest-open')!.hidden = false;
   state = progress({ ...state, coins: state.coins + got.coins, bonusDay: dayKey() }, 'days');
+  if (got.run === 7) state = progress(count(state, 'chestWeeks'));
   savePet(state);
   renderPet();
   showCoinGain(got.coins);
@@ -1617,3 +1658,289 @@ wardrobeAction.addEventListener('click', () => {
   renderWardrobe();
 });
 document.querySelector<HTMLButtonElement>('#wardrobe-close')!.addEventListener('click', closeWardrobe);
+
+// ---------------------------------------------------------------------------------------------------
+// Touch: stroking her with a finger pets her like the button does, a tap on the nose boops her,
+// a tap on the belly tickles her, and in the bathroom rubbing her works up a lather and starts a bath.
+let kittenTouched = false;
+let lastActivity = Date.now();
+document.addEventListener('pointerdown', () => { kittenTouched = false; lastActivity = Date.now(); }, { capture: true });
+
+function fingerPet(distance: number) {
+  purr(Math.min(3, 1 + distance / 400));
+  if (distance < 220 || busy) return;
+  const result = strokePet(state);
+  state = result.sulking ? result.state : progress(reward(result.state, 'pet'));
+  savePet(state);
+  renderPet();
+  say(result.message);
+  const line = result.sulking ? pick(lines.pet.sulking) : isSick(state) ? pick(lines.pet.sick)
+    : pick(state.bond < 10 ? lines.pet.lowBond : state.bond < 30 ? lines.pet.midBond : lines.pet.highBond);
+  speak(line);
+  if (!result.sulking) {
+    daily('pet');
+    countPet();
+  }
+  tutorialDid('stroke');
+}
+
+// Drag a treat from the food shelf onto her; a plain tap still works as before.
+// Move/up are followed on the window so a button that re-renders mid-drag cannot strand the dragged treat.
+let foodDrag: { button: HTMLButtonElement; food: Food; x: number; y: number; ghost: HTMLElement | null; id: number } | null = null;
+function endFoodDrag(event: PointerEvent | null) {
+  const drag = foodDrag;
+  foodDrag = null;
+  for (const ghost of document.querySelectorAll('.drag-food')) ghost.remove();
+  document.body.classList.remove('dragging-food');
+  if (!drag?.ghost) return;
+  drag.button.dataset.dragged = 'true';
+  window.setTimeout(() => delete drag.button.dataset.dragged, 0);
+  const target = kitchen.kittenScreenRect();
+  if (!event || !target || busy) return;
+  const inside = event.clientX > target.left - 24 && event.clientX < target.right + 24 && event.clientY > target.top - 24 && event.clientY < target.bottom + 24;
+  if (!inside) {
+    say(`لقمه رو ببر نزدیک ${petName}.`);
+    return;
+  }
+  tutorialDid('drag');
+  void giveFood(drag.food, drag.button);
+}
+foodButtons.forEach((button, i) => {
+  const food = Object.values(foods)[i]!;
+  button.addEventListener('pointerdown', (event) => {
+    endFoodDrag(null);
+    if (!ready || busy || button.disabled) return;
+    foodDrag = { button, food, x: event.clientX, y: event.clientY, ghost: null, id: event.pointerId };
+  });
+  // after a drag the click that follows is not a tap
+  button.addEventListener('click', (event) => { if (button.dataset.dragged) event.stopImmediatePropagation(); }, { capture: true });
+});
+window.addEventListener('pointermove', (event) => {
+  const drag = foodDrag;
+  if (!drag || event.pointerId !== drag.id) return;
+  if (!drag.ghost && Math.hypot(event.clientX - drag.x, event.clientY - drag.y) > 10) {
+    const art = drag.button.querySelector('.food-art')!.cloneNode(true) as HTMLElement;
+    art.classList.add('drag-food');
+    document.body.append(art);
+    drag.ghost = art;
+    document.body.classList.add('dragging-food');
+  }
+  if (drag.ghost) {
+    drag.ghost.style.left = `${event.clientX}px`;
+    drag.ghost.style.top = `${event.clientY}px`;
+  }
+}, { capture: true });
+window.addEventListener('pointerup', (event) => { if (foodDrag && event.pointerId === foodDrag.id) endFoodDrag(event); }, { capture: true });
+window.addEventListener('pointercancel', () => endFoodDrag(null), { capture: true });
+window.addEventListener('blur', () => endFoodDrag(null));
+
+// ---------------------------------------------------------------------------------------------------
+// Growing up: care adds growth points, feeding most; each new stage makes her a little bigger.
+const careGrowth: Partial<Record<DailyAction, GrowthAction>> = { feed: 'feed', pet: 'pet', ball: 'ball', bath: 'bath', sleep: 'sleep', laser: 'game', fish: 'game', guessHit: 'game' };
+const careWish: Partial<Record<DailyAction, WishKind>> = { feed: 'food', pet: 'pet', ball: 'play', laser: 'play', fish: 'play', guessHit: 'play', bath: 'bath', sleep: 'sleep' };
+function afterCare(action: DailyAction) {
+  lastActivity = Date.now();
+  if (action === 'feed') firstMeal();
+  const g = careGrowth[action];
+  if (g) growUp(g);
+  const w = careWish[action];
+  if (w) fulfillWish(w);
+}
+function growUp(action: GrowthAction) {
+  const result = grow(action);
+  if (!result.grew) return;
+  const stage = growthStages[result.stage]!;
+  kitchen.setGrowth(stage.size, !reduceMotion.matches);
+  state = progress(count(state, 'grown'));
+  savePet(state);
+  chime();
+  showNote(`🌱 ${petName} بزرگ شد: ${stage.name}!`);
+  window.setTimeout(() => speak(pick(lines.grow)), 900);
+}
+
+// ---------------------------------------------------------------------------------------------------
+// Wishes: now and then a thought bubble shows what she wants; granting it pays a little extra.
+type WishKind = 'food' | 'pet' | 'play' | 'bath' | 'sleep';
+const wishIcon: Record<WishKind, string> = { food: 'bowl', pet: 'paw', play: 'yarn', bath: 'bath', sleep: 'moon' };
+let wish: { kind: WishKind; until: number } | null = null;
+let nextWishAt = Date.now() + 45_000;
+function chooseWish(): WishKind {
+  const pet = catchUp(state);
+  if (pet.fullness < 45) return 'food';
+  if (pet.clean < 45) return 'bath';
+  if (pet.energy < 30) return 'sleep';
+  return (['pet', 'play', 'food', 'play'] as WishKind[])[Math.floor(Math.random() * 4)]!;
+}
+function fulfillWish(kind: WishKind) {
+  if (!wish || wish.kind !== kind) return;
+  wish = null;
+  kitchen.hideWish(true);
+  state = progress(count({ ...state, coins: state.coins + 5, bond: state.bond + 1 }, 'wishes'));
+  savePet(state);
+  showCoinGain(5);
+  renderPet();
+  window.setTimeout(() => speak(pick(lines.wish.thanks)), 1200);
+  growUp('wish');
+}
+window.setInterval(() => {
+  if (!ready || state.asleep) return;
+  const now = Date.now();
+  if (wish && now > wish.until) {
+    wish = null;
+    kitchen.hideWish(false);
+    nextWishAt = now + 60_000;
+  }
+  if (wish || busy || now < nextWishAt || document.hidden || tutorialOpen()) return;
+  const kind = chooseWish();
+  wish = { kind, until: now + 150_000 };
+  nextWishAt = now + 90_000 + Math.random() * 60_000;
+  kitchen.showWish(wishIcon[kind]);
+  speak(pick(lines.wish[kind]));
+}, 2000);
+
+// ---------------------------------------------------------------------------------------------------
+// Little things she does on her own when nobody is doing anything: stretch, chase her tail, a butterfly or a dust bunny.
+const idleKinds = ['stretch', 'butterfly', 'dust', 'tail', 'look', 'butterfly', 'dust'] as const;
+let nextIdleAt = Date.now() + 15_000;
+window.setInterval(() => {
+  const now = Date.now();
+  if (!ready || busy || state.asleep || shelf || gameRoom.dataset.game || document.hidden || now < nextIdleAt) return;
+  if (now - lastActivity < 8_000 || document.querySelector('dialog[open]') || tutorialOpen()) return;
+  nextIdleAt = now + 14_000 + Math.random() * 12_000;
+  const kind = idleKinds[Math.floor(Math.random() * idleKinds.length)]!;
+  busy = true;
+  gameRoom.dataset.busy = 'true';
+  for (const control of controls()) control.setAttribute('aria-disabled', 'true');
+  if (kind === 'butterfly' || kind === 'dust' || kind === 'stretch') window.setTimeout(() => speak(pick(lines.events[kind])), 600);
+  void kitchen.idleEvent(kind, reduceMotion.matches).finally(() => {
+    busy = false;
+    delete gameRoom.dataset.busy;
+    for (const control of controls()) control.removeAttribute('aria-disabled');
+    renderPet();
+  });
+}, 1000);
+
+// ---------------------------------------------------------------------------------------------------
+// First-run coach: one thing at a time, the thing itself lit up, the rest of the room dimmed.
+// Action steps wait for the player to actually do it; the bath step waits for the first visit to the bathroom.
+type CoachKey = 'stroke' | 'boop' | 'drag' | 'scrub';
+interface CoachStep { top?: boolean; key?: CoachKey; target: () => Element | DOMRect | null; text: string; done?: string; before?: () => void; finger?: 'stroke' | 'tap' | 'drag' }
+const coachStorage = { main: 'darchein:coach:v1', bath: 'darchein:coach-bath:v1' } as const;
+const coachSteps: CoachStep[] = [
+  { key: 'stroke', target: () => kitchen.kittenScreenRect(), text: `با انگشت آروم روی ${'{name}'} بکش و نازش کن.`, done: '✓ خرخر کرد!', finger: 'stroke' },
+  { key: 'boop', target: () => kitchen.kittenScreenRect(), text: 'حالا یه ضربهٔ کوچولو بزن روی دماغش.', done: '✓ هاپچی!', finger: 'tap' },
+  { key: 'drag', target: () => document.querySelector('#food-shelf'), text: 'یه لقمه رو بگیر و بکش ببر تا دهنش.', done: '✓ نوش جان!', finger: 'drag', top: true, before: () => { shelf = 'food'; renderPet(); } },
+  { target: () => document.querySelector('.pet-meters'), text: 'این حلقه‌ها سیری، انرژی، تمیزی و سلامتیشن. هر کدوم کم شد، روش بزن تا بری سراغش.' },
+  { target: () => document.querySelector('#wardrobe-button'), text: 'اینجا کمد لباسشه؛ کلاه و قلاده رو روش امتحان کن.' },
+  { target: () => document.querySelector('#tasks-button'), text: 'هر روز از «امروز» صندوقچهٔ جایزه و کارهای روزانه رو بگیر.' },
+];
+const bathStep: CoachStep = { key: 'scrub', target: () => kitchen.kittenScreenRect(), text: 'تو حموم با انگشت روی تنش بکش تا کف کنه و بشوریش.', done: '✓ کف‌کف شد!', finger: 'stroke' };
+
+const coach = document.createElement('div');
+coach.className = 'coach';
+coach.hidden = true;
+coach.innerHTML = `<div class="coach-spot"></div><div class="coach-finger" aria-hidden="true">👆</div>
+  <div class="coach-card" role="dialog" aria-live="polite"><p class="coach-intro" hidden>آقا امیر گفته اینارو بهت یاد بدم 😂</p><div class="coach-head"><span class="coach-count"></span><button type="button" class="coach-skip">رد کردن</button></div>
+  <p class="coach-text"></p><button type="button" class="coach-next">فهمیدم</button></div>`;
+document.body.append(coach);
+const coachSpot = coach.querySelector<HTMLElement>('.coach-spot')!;
+const coachFinger = coach.querySelector<HTMLElement>('.coach-finger')!;
+const coachCard = coach.querySelector<HTMLElement>('.coach-card')!;
+const coachText = coach.querySelector<HTMLElement>('.coach-text')!;
+const coachNext = coach.querySelector<HTMLButtonElement>('.coach-next')!;
+let coachQueue: CoachStep[] = [];
+let coachIndex = 0;
+let coachTotal = 0;
+let coachStore: string = coachStorage.main;
+let coachTimer = 0;
+
+function tutorialOpen() { return !coach.hidden; }
+function coachSeen(key: string) { try { return localStorage.getItem(key) === 'done'; } catch { return true; } }
+function coachFinish() {
+  try { localStorage.setItem(coachStore, 'done'); } catch { /* this visit only */ }
+  coach.hidden = true;
+  window.clearInterval(coachTimer);
+  lastActivity = Date.now();
+}
+function coachPlace() {
+  const step = coachQueue[coachIndex];
+  if (!step) return;
+  const found = step.target();
+  const rect = found instanceof DOMRect ? found : found?.getBoundingClientRect();
+  if (!rect) return;
+  const pad = 10;
+  Object.assign(coachSpot.style, { left: `${rect.left - pad}px`, top: `${rect.top - pad}px`, width: `${rect.width + pad * 2}px`, height: `${rect.height + pad * 2}px` });
+  coachFinger.dataset.move = step.finger ?? '';
+  coachFinger.hidden = !step.finger || coach.dataset.done === 'true';
+  coachFinger.style.left = `${rect.left + rect.width / 2}px`;
+  coachFinger.style.top = `${rect.top + rect.height * (step.finger === 'drag' ? 0.3 : 0.45)}px`;
+  // the card sits on whichever side of the target has more room
+  const below = !step.top && window.innerHeight - rect.bottom > rect.top;
+  coachCard.style.top = step.top ? `calc(env(safe-area-inset-top) + 64px)` : below ? `${Math.min(rect.bottom + pad + 12, window.innerHeight - coachCard.offsetHeight - 12)}px` : '';
+  coachCard.style.bottom = below || step.top ? '' : `${Math.max(12, window.innerHeight - rect.top + pad + 12)}px`;
+}
+function coachShow() {
+  const step = coachQueue[coachIndex];
+  if (!step) { coachFinish(); return; }
+  step.before?.();
+  delete coach.dataset.done;
+  coachText.textContent = step.text.replace('{name}', petName);
+  coach.querySelector<HTMLElement>('.coach-intro')!.hidden = !(coachIndex === 0 && coachStore === coachStorage.main);
+  coach.querySelector('.coach-count')!.textContent = coachTotal > 1 ? `${new Intl.NumberFormat('fa-IR').format(coachIndex + 1)} از ${new Intl.NumberFormat('fa-IR').format(coachTotal)}` : '';
+  coachNext.hidden = Boolean(step.key);
+  coachNext.textContent = coachIndex === coachQueue.length - 1 ? 'بزن بریم!' : 'فهمیدم';
+  coach.hidden = false;
+  requestAnimationFrame(coachPlace);
+}
+function coachStart(steps: CoachStep[], store: string) {
+  coachQueue = steps;
+  coachIndex = 0;
+  coachTotal = steps.length;
+  coachStore = store;
+  coachShow();
+  window.clearInterval(coachTimer);
+  coachTimer = window.setInterval(coachPlace, 250);
+}
+function coachAdvance() {
+  coachIndex += 1;
+  coachShow();
+}
+function tutorialDid(key: CoachKey) {
+  const step = coachQueue[coachIndex];
+  if (coach.hidden || step?.key !== key || coach.dataset.done) return;
+  coach.dataset.done = 'true';
+  coachText.textContent = step.done ?? '✓';
+  coachFinger.hidden = true;
+  window.setTimeout(coachAdvance, 1300);
+}
+coachNext.addEventListener('click', coachAdvance);
+coach.querySelector('.coach-skip')!.addEventListener('click', coachFinish);
+
+// Start once she is home, awake, and nothing else is on screen.
+window.setInterval(() => {
+  if (!ready || busy || !coach.hidden || state.asleep || document.querySelector('dialog[open]') || gameRoom.dataset.game) return;
+  if (room === 'kitchen' && !coachSeen(coachStorage.main)) coachStart(coachSteps, coachStorage.main);
+  else if (room === 'bathroom' && !coachSeen(coachStorage.bath)) coachStart([bathStep], coachStorage.bath);
+}, 700);
+
+// The very first meal: her thank-you, shown big (the owner's own line).
+function firstMeal() {
+  try {
+    if (localStorage.getItem('darchein:first-meal:v1')) return;
+    localStorage.setItem('darchein:first-meal:v1', 'done');
+  } catch {
+    return;
+  }
+  window.setTimeout(() => {
+    const card = document.createElement('div');
+    card.className = 'big-line';
+    card.setAttribute('role', 'status');
+    card.innerHTML = '<span class="big-line-who"></span><p>دمت گرم ناموسا، امیر بهم هیچی نمیده بخورم</p>';
+    card.querySelector('.big-line-who')!.textContent = petName;
+    document.body.append(card);
+    meow('happy');
+    const close = () => card.remove();
+    card.addEventListener('click', close);
+    window.setTimeout(close, 5200);
+  }, 1400);
+}

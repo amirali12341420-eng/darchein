@@ -2,7 +2,8 @@ import type { PetState } from './feeding';
 import { catalog } from './shop';
 
 /** Things the game counts so badges can be earned. */
-export type Stat = 'fed' | 'ball' | 'wand' | 'slept' | 'bathed' | 'medicine' | 'days';
+export type Stat = 'fed' | 'ball' | 'wand' | 'slept' | 'bathed' | 'medicine' | 'days'
+  | 'tttWins' | 'fishPoints' | 'laserCatches' | 'chestWeeks' | 'guessPerfect' | 'wishes' | 'grown';
 
 export interface Badge {
   id: string;
@@ -29,6 +30,16 @@ export const badges: readonly Badge[] = [
   { id: 'collector', title: 'کلکسیونر', description: 'همهٔ کالاهای فروشگاه رو بخر.', icon: 9, progress: (s) => ({ value: s.owned.length, goal: catalog.length }) },
   { id: 'week-together', title: 'یک هفته با هم', description: '۷ روز مختلف به دارچین سر بزن.', icon: 10, progress: stat('days', 7) },
   { id: 'glutton', title: 'شکمو', description: '۲۵ بار به دارچین غذا بده.', icon: 11, progress: stat('fed', 25) },
+  // second sheet (icons 12 to 19)
+  { id: 'ttt-champ', title: 'استاد دوز', description: '۱۰ بار دارچین رو توی دوز ببر.', icon: 12, progress: stat('tttWins', 10) },
+  { id: 'fisher', title: 'ماهی‌گیر', description: 'روی هم ۱۰۰ امتیاز ماهی‌گیری بگیر.', icon: 13, progress: stat('fishPoints', 100) },
+  { id: 'laser-pro', title: 'شکارچی لیزر', description: 'روی هم ۵۰ بار نقطهٔ لیزر رو شکار کن.', icon: 14, progress: stat('laserCatches', 50) },
+  { id: 'chest-week', title: 'هفتهٔ طلایی', description: '۷ روز پشت سر هم صندوقچه رو باز کن.', icon: 15, progress: stat('chestWeeks', 1) },
+  { id: 'guess-perfect', title: 'گل‌شناس', description: 'توی گل یا پوچ هر ۵ دور رو درست حدس بزن.', icon: 16, progress: stat('guessPerfect', 1) },
+  { id: 'wish-granter', title: 'آرزوبرآور', description: '۱۰ تا از خواسته‌های دارچین رو برآورده کن.', icon: 17, progress: stat('wishes', 10) },
+  { id: 'grown-up', title: 'بزرگ شده', description: 'دارچین رو تا گربهٔ بالغ بزرگ کن.', icon: 18, progress: stat('grown', 3) },
+  { id: 'fashionista', title: 'مد‌شناس', description: '۴ تا از لباس‌های رنگی رو بخر.', icon: 19,
+    progress: (s) => ({ value: s.owned.filter((id) => catalog.find((item) => item.id === id)?.base).length, goal: 4 }) },
 ];
 
 export const badgeReward = 10;

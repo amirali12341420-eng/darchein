@@ -1,5 +1,5 @@
 import Phaser from 'phaser';
-import { feedingAssets, roomNights, roomTops, wearSheets } from './feeding-assets';
+import { feedingAssets, roomNights, roomTops, uiIcons, wearSheets } from './feeding-assets';
 import { createFeedingWrist } from './feeding-wrist';
 import type { Food } from './feeding';
 import { KittenRig } from './kitten-rig';
@@ -22,7 +22,7 @@ export const roomTop = 260;
 export const viewSize = { width: roomSize.width, height: roomSize.height + roomTop };
 
 const motionFrameSize = 256;
-const kittenMotionScale = 1.06;
+let kittenMotionScale = 1.06;
 const feedingFrames = { upright: 4, lowering: 5, sniff: 6, nibble: 7 };
 const walkKey = 'kitten-walk';
 const walkFrameCount = 8;
@@ -30,7 +30,8 @@ const halfSitFrame = 8;
 const playKey = 'kitten-play';
 const playFrames = { crouch: 0, wiggle: 1, leap: 2, pin: 3, bat: 4, stretch: 5 };
 /** Distance from the sprite's centre to the tip of the front paw in the grounded play frames, facing right. */
-const playToe = (300 - play.cell.width / 2) * 1.06;
+const basePlayToe = (300 - play.cell.width / 2) * 1.06;
+let playToe = basePlayToe;
 const guessKey = 'kitten-guess';
 /** Where the kitten sits for «گل یا پوچ», between her home and the owner so both paws are easy to reach. */
 const guessSpot = { x: 250, y: 800 };
@@ -43,9 +44,12 @@ const ballRadius = 15;
 const floorY = 790;
 const ballRest = { x: 382, y: floorY - ballRadius };
 /** How far the swiping paw in the bat frame reaches ahead of the sprite's centre. */
-const batReach = play.frames.bat.reach.x * 1.06;
+const baseBatReach = play.frames.bat.reach.x * 1.06;
+let batReach = baseBatReach;
 /** Offset from the seated kitten to the standing sprite that keeps the front paws in place. */
 const pawOffset = { right: -86, left: 34 };
+/** How much bigger she has grown (1 is a small kitten). */
+let growth = 1;
 const walkSpeed = 0.27;
 const wristRestAngle = -18;
 
@@ -77,7 +81,13 @@ const nightStrength = 0.42;
 /** Everything moves at this fraction of the speed it was designed at, for a calmer feel. */
 const pace = 0.82;
 
-type KitchenEvents = { onReady: () => void; onLoadProgress?: (value: number) => void; onFloorTap: (x: number) => void; onPawTap: (paw: Paw) => void; onLoadError: () => void };
+type TouchZone = 'head' | 'body' | 'belly' | 'nose';
+type KitchenEvents = {
+  onReady: () => void; onLoadProgress?: (value: number) => void; onFloorTap: (x: number) => void; onPawTap: (paw: Paw) => void; onLoadError: () => void;
+  /** Whether a finger on the kitten should pet her now (nothing else is playing). */
+  canTouch?: () => boolean;
+  onStroke?: (distance: number) => void; onBoop?: () => void; onTickle?: () => void; onScrubbed?: () => void; onTouchStart?: () => void;
+};
 
 export class KitchenScene extends Phaser.Scene {
   private kitten!: Phaser.GameObjects.Sprite;
@@ -98,6 +108,11 @@ export class KitchenScene extends Phaser.Scene {
   private pawsOpen = false;
   /** Which finger game is running: the laser dot or falling fish. */
   private playing: 'laser' | 'fish' | null = null;
+  /** A finger on the kitten: where it started, how far it has stroked, and which part it is on. */
+  private touch: { zone: TouchZone; last: { x: number; y: number }; distance: number; hearts: number } | null = null;
+  private wishBubble?: Phaser.GameObjects.Container;
+  private rigBaseScale = 1;
+  private scrubbed = 0;
   private gameEnd = 0;
   private laserDot?: Phaser.GameObjects.Container;
   private laserTarget = { x: 200, y: 790 };
@@ -143,6 +158,7 @@ export class KitchenScene extends Phaser.Scene {
     this.load.image('kitchen', feedingAssets.kitchen);
     for (const [key, url] of Object.entries(roomTops)) this.load.image(key, url);
     for (const [key, url] of Object.entries(roomNights)) this.load.image(key, url);
+    for (const [key, url] of Object.entries(uiIcons)) this.load.image(`ui-${key}`, url);
     this.load.image('bedroom-day', feedingAssets.bedroomDay);
     this.load.image('bedroom-night', feedingAssets.bedroomNight);
     this.load.image('bedroom-props', feedingAssets.bedroomProps);
@@ -199,6 +215,7 @@ export class KitchenScene extends Phaser.Scene {
     this.kittenShadow = this.add.ellipse(layout.kitten.x, layout.kitten.y - 7, 149, 24, 0x62411f, 0.23);
     // Petting needs the arm over the kitten; feeding needs the kitten's muzzle over the palm.
     this.kittenRig = new KittenRig(this, 'kitten-rig', layout.kitten.height);
+    this.rigBaseScale = this.kittenRig.root.scaleX;
     this.owner = new OwnerRig(this, 'owner-rig', layout.owner.height);
     this.owner.root.setPosition(layout.owner.x, layout.owner.y);
     this.feedingWrist = createFeedingWrist(this, 'owner-low-hand', layout.ownerLow);
@@ -236,16 +253,28 @@ export class KitchenScene extends Phaser.Scene {
       if (this.pawsOpen) {
         const paw = this.pawAt(pointer.worldX, pointer.worldY);
         if (paw) this.eventsBridge.onPawTap(paw);
+        return;
+      }
+      const zone = this.zoneAt(pointer.worldX, pointer.worldY);
+      if (zone && (this.eventsBridge.canTouch?.() ?? false)) {
+        this.touch = { zone, last: { x: pointer.worldX, y: pointer.worldY }, distance: 0, hearts: 0 };
+        this.scrubbed = 0;
+        this.eventsBridge.onTouchStart?.();
       }
     });
     // A floor tap throws the ball on release, and only if the finger stayed put (a swipe changes rooms instead).
     this.input.on(Phaser.Input.Events.POINTER_UP, (pointer: Phaser.Input.Pointer) => {
+      if (this.touch) {
+        this.endTouch();
+        return;
+      }
       if (this.playing || this.pawsOpen || this.room !== 'kitchen') return;
       if (Phaser.Math.Distance.Between(pointer.downX, pointer.downY, pointer.upX, pointer.upY) > 14) return;
       if (pointer.worldY > 690 && pointer.worldY < 890 && pointer.worldX < 420) this.eventsBridge.onFloorTap(pointer.worldX);
     });
     this.input.on(Phaser.Input.Events.POINTER_MOVE, (pointer: Phaser.Input.Pointer) => {
       if (this.playing && pointer.isDown) this.steer(pointer);
+      if (this.touch && pointer.isDown) this.moveTouch(pointer.worldX, pointer.worldY);
     });
     this.eventsBridge.onReady();
   }
@@ -751,6 +780,222 @@ export class KitchenScene extends Phaser.Scene {
   /** Her mouth follows the loudness of the voice she is repeating. */
   mouthLevel(level: number) {
     this.kittenRig.mouth = level > 0.12 ? 'open' : 'rest';
+  }
+
+  /** Which part of the seated kitten is under a scene point, if any. */
+  private zoneAt(x: number, y: number): TouchZone | undefined {
+    const rig = this.kittenRig;
+    if (!rig.root.visible || rig.onPlate) return undefined;
+    const p = rig.toPlate(x, y);
+    if (p.x < 280 || p.x > 790 || p.y < 70 || p.y > 930) return undefined;
+    if (Math.hypot(p.x - 548, p.y - 372) < 48) return 'nose';
+    if (p.y < 455) return 'head';
+    if (p.y > 560 && p.y < 860 && p.x > 360 && p.x < 640) return 'belly';
+    return 'body';
+  }
+
+  /** Stroking: her eyes close, she purrs and leans into the finger; in the bathroom the finger works up a lather. */
+  private moveTouch(x: number, y: number) {
+    const t = this.touch!;
+    const step = Math.hypot(x - t.last.x, y - t.last.y);
+    t.distance += step;
+    const dx = x - t.last.x;
+    t.last = { x, y };
+    if (t.distance < 14) return;
+    const kitten = this.kittenRig;
+    if (this.room === 'bathroom') {
+      this.scrubbed += step;
+      if (step > 6 && Math.random() < 0.55) this.foamAt(x, y);
+      kitten.dirt = Math.max(0, kitten.dirt - step / 900);
+      if (this.scrubbed > 650) {
+        this.touch = null;
+        this.eventsBridge.onScrubbed?.();
+      }
+      return;
+    }
+    kitten.pose.lids = Math.min(0.8, kitten.pose.lids + step / 220);
+    kitten.pose.purr = 1;
+    if (t.zone === 'head') kitten.pose.ears = Math.min(0.4, kitten.pose.ears + step / 500);
+    kitten.pose.tilt = Phaser.Math.Clamp(kitten.pose.tilt + dx * 0.06, -8, 8);
+    if (t.distance > (t.hearts + 1) * 240) {
+      t.hearts += 1;
+      this.showHeart({ x: x - 40, y: y + 100 });
+    }
+  }
+
+  private endTouch() {
+    const t = this.touch!;
+    this.touch = null;
+    const kitten = this.kittenRig;
+    this.tweens.add({ targets: kitten.pose, lids: 0, purr: 0, ears: 0, tilt: 0, duration: 420, ease: 'Sine.easeOut' });
+    if (t.distance >= 14) {
+      if (this.room !== 'bathroom') this.eventsBridge.onStroke?.(t.distance);
+      return;
+    }
+    if (t.zone === 'nose') void this.boop();
+    else if (t.zone === 'belly') void this.tickle();
+    else {
+      kitten.pose.lids = 1;
+      this.tweens.add({ targets: kitten.pose, lids: 0, duration: 260, delay: 120 });
+    }
+  }
+
+  /** A tap on the nose: she squeezes her eyes, jerks her head back and sneezes. */
+  private async boop() {
+    const kitten = this.kittenRig;
+    this.eventsBridge.onBoop?.();
+    kitten.pose.lids = 1;
+    kitten.mouth = 'open';
+    this.tweens.add({ targets: kitten.pose, headY: -10, tilt: -6, duration: 90, yoyo: true, hold: 120, ease: 'Sine.easeOut' });
+    await this.wait(380);
+    kitten.mouth = 'rest';
+    this.tweens.add({ targets: kitten.pose, lids: 0, duration: 200 });
+  }
+
+  /** A tap on the belly: she squirms and laughs. */
+  private async tickle() {
+    const kitten = this.kittenRig;
+    this.eventsBridge.onTickle?.();
+    kitten.mouth = 'smile';
+    kitten.pose.lids = 0.85;
+    const full = kitten.root.scaleX;
+    this.tweens.add({ targets: kitten.root, scaleX: full * 1.04, scaleY: full * 0.97, duration: 90, yoyo: true, repeat: 3 });
+    this.tweens.add({ targets: kitten.pose, tilt: { from: -6, to: 6 }, duration: 110, yoyo: true, repeat: 3 });
+    await this.wait(900);
+    kitten.mouth = 'rest';
+    this.tweens.add({ targets: kitten.pose, lids: 0, tilt: 0, duration: 260 });
+  }
+
+  private foamAt(x: number, y: number) {
+    const key = this.textures.exists('ui-foam') ? 'ui-foam' : '';
+    const bubble = key
+      ? this.add.image(x + Phaser.Math.Between(-14, 14), y + Phaser.Math.Between(-14, 14), key).setDisplaySize(34, 34)
+      : this.add.circle(x, y, 10, 0xffffff, 0.9);
+    bubble.setDepth(5).setScale(bubble.scaleX * 0.4);
+    this.tweens.add({ targets: bubble, scaleX: bubble.scaleX * 2.5, scaleY: bubble.scaleY * 2.5, duration: 180, ease: 'Back.easeOut' });
+    this.tweens.add({ targets: bubble, alpha: 0, y: bubble.y - 24, delay: 700, duration: 600, onComplete: () => bubble.destroy() });
+  }
+
+  /** Where the seated kitten is on screen, for dropping food on her. */
+  kittenScreenRect(): DOMRect | null {
+    const rig = this.kittenRig;
+    if (!rig.root.visible || rig.onPlate) return null;
+    const a = rig.bodyPoint(300, 120);
+    const b = rig.bodyPoint(780, 930);
+    const canvas = this.game.canvas.getBoundingClientRect();
+    const sx = canvas.width / this.scale.gameSize.width;
+    const sy = canvas.height / this.scale.gameSize.height;
+    const cam = this.cameras.main;
+    return new DOMRect(canvas.left + (a.x - cam.scrollX) * sx, canvas.top + (a.y - cam.scrollY) * sy, (b.x - a.x) * sx, (b.y - a.y) * sy);
+  }
+
+  /** A thought bubble over her head showing what she wants. */
+  showWish(icon: string) {
+    this.hideWish(false);
+    const head = this.kittenRig.crown();
+    const bubble = this.add.container(head.x + 70 * growth, head.y - 70 * growth).setDepth(6);
+    const cloud = this.add.graphics();
+    cloud.fillStyle(0xfffaf0, 1).lineStyle(3, 0x8a7a6c, 0.5);
+    cloud.fillRoundedRect(-38, -36, 76, 66, 30).strokeRoundedRect(-38, -36, 76, 66, 30);
+    cloud.fillCircle(-30, 38, 9).strokeCircle(-30, 38, 9).fillCircle(-46, 52, 5).strokeCircle(-46, 52, 5);
+    bubble.add(cloud);
+    if (this.textures.exists(`ui-${icon}`)) bubble.add(this.add.image(0, -3, `ui-${icon}`).setDisplaySize(54, 54));
+    bubble.setScale(0.2).setAlpha(0);
+    this.tweens.add({ targets: bubble, scale: 1, alpha: 1, duration: 320, ease: 'Back.easeOut' });
+    this.tweens.add({ targets: bubble, y: bubble.y - 8, duration: 1300, yoyo: true, repeat: -1, ease: 'Sine.easeInOut', delay: 320 });
+    this.wishBubble = bubble;
+  }
+
+  hideWish(granted: boolean) {
+    const bubble = this.wishBubble;
+    if (!bubble) return;
+    this.wishBubble = undefined;
+    this.tweens.killTweensOf(bubble);
+    if (granted) this.sparkle(bubble.x, bubble.y);
+    this.tweens.add({ targets: bubble, scale: granted ? 1.4 : 0.2, alpha: 0, duration: 260, onComplete: () => bubble.destroy() });
+  }
+
+  /** Grows her to a new size; with `celebrate` she puffs up with sparkles. */
+  setGrowth(size: number, celebrate = false) {
+    growth = size;
+    kittenMotionScale = 1.06 * size;
+    playToe = basePlayToe * size;
+    batReach = baseBatReach * size;
+    pawOffset.right = -86 * size;
+    pawOffset.left = 34 * size;
+    const rig = this.kittenRig;
+    this.tweens.killTweensOf(rig.root);
+    if (this.kitten.visible) this.kitten.setScale(kittenMotionScale);
+    if (!celebrate) {
+      rig.root.setScale(this.rigBaseScale * size);
+      return;
+    }
+    rig.root.setScale(this.rigBaseScale * size * 0.9);
+    this.tweens.add({ targets: rig.root, scale: this.rigBaseScale * size, duration: 700, ease: 'Elastic.easeOut' });
+    const head = rig.crown();
+    this.sparkle(head.x, head.y);
+    this.sparkle(rig.root.x, rig.root.y - 120);
+  }
+
+  /** Something she does on her own when nothing else is going on. Resolves when she is back in her spot. */
+  async idleEvent(kind: 'stretch' | 'butterfly' | 'dust' | 'tail' | 'look', reducedMotion: boolean): Promise<void> {
+    const kitten = this.kittenRig;
+    if (!kitten.root.visible || kitten.onPlate) return;
+    const home = homes[this.room];
+    if (kind === 'look' || reducedMotion) {
+      kitten.lookUp = true;
+      await new Promise<void>((resolve) => this.tweens.add({ targets: kitten.pose, tilt: { from: -9, to: 9 }, headX: { from: -6, to: 6 }, duration: 700, yoyo: true, ease: 'Sine.easeInOut', onComplete: () => resolve() }));
+      kitten.lookUp = false;
+      kitten.reset();
+      return;
+    }
+    if (kind === 'stretch') {
+      await this.standUp(true);
+      this.showPlayFrame(playFrames.stretch, home.x + pawOffset.right, false);
+      await this.wait(1100);
+      await this.sitDown(home);
+      kitten.mouth = 'yawn';
+      await this.wait(700);
+      kitten.mouth = 'rest';
+      return;
+    }
+    if (kind === 'tail') {
+      await this.standUp(true);
+      const x = home.x + pawOffset.right + 40;
+      this.kitten.play(walkKey);
+      for (let i = 0; i < 6; i++) {
+        this.kitten.setFlipX(i % 2 === 1).setX(x + (i % 2 ? -14 : 14));
+        await this.wait(170);
+      }
+      this.kitten.stop();
+      await this.walkTo(home.x + pawOffset.left, home.y);
+      await this.sitDown(home);
+      return;
+    }
+    // a butterfly or a dust bunny to pounce on
+    const butterfly = kind === 'butterfly';
+    const key = butterfly ? 'ui-butterfly' : 'ui-dust';
+    if (!this.textures.exists(key)) return;
+    const target = Phaser.Math.Between(170, 320);
+    const thing = this.add.image(butterfly ? -40 : target + 160, butterfly ? 420 : floorY - 14, key).setDisplaySize(44, 44).setDepth(4);
+    if (butterfly) {
+      // flutters in from the window and settles low near the floor
+      this.tweens.add({ targets: thing, scaleY: thing.scaleY * 0.6, duration: 120, yoyo: true, repeat: -1 });
+      await new Promise<void>((resolve) => this.tweens.add({ targets: thing, x: target, y: floorY - 60, duration: 1600, ease: 'Sine.easeInOut', onComplete: () => resolve() }));
+    } else {
+      await new Promise<void>((resolve) => this.tweens.add({ targets: thing, x: target, angle: -360, duration: 900, ease: 'Sine.easeOut', onComplete: () => resolve() }));
+    }
+    kitten.lookUp = true;
+    await this.chase(target);
+    if (butterfly) {
+      this.tweens.add({ targets: thing, x: target + 260, y: 200, duration: 1300, ease: 'Sine.easeIn', onComplete: () => thing.destroy() });
+    } else {
+      this.sparkle(target, floorY - 30);
+      this.tweens.add({ targets: thing, alpha: 0, scale: thing.scale * 1.8, duration: 300, onComplete: () => thing.destroy() });
+    }
+    await this.wait(600);
+    kitten.reset();
+    await this.goHome(false);
   }
 
   /** Tic-tac-toe: she tilts her head while she thinks about her move. */

@@ -31,4 +31,7 @@ export const roomTops = Object.fromEntries(Object.entries(import.meta.glob<strin
 export const roomNights = Object.fromEntries(Object.entries(import.meta.glob<string>('../../assets/environment/{kitchen,bathroom}/*-night*.webp', { eager: true, query: '?url', import: 'default' }))
   .filter(([path]) => !path.endsWith('-top.webp'))
   .map(([path, url]) => [path.split('/').pop()!.replace('.webp', ''), url]));
+/** The drawn UI icons, also used inside the scene (wish bubbles, butterfly, dust, foam). */
+export const uiIcons = Object.fromEntries(Object.entries(import.meta.glob<string>('../../assets/ui/icons/*.png', { eager: true, query: '?url', import: 'default' }))
+  .map(([path, url]) => [path.split('/').pop()!.replace('.png', ''), url]));
 export const feedingAssets = { kitchen, shopProps, yarnBallBlue, healthProps, bathroom, bathProps, bedroomDay, bedroomNight, bedroomProps, kittenRig, kittenWalk, kittenPlay, kittenGuess, fish, kittenMotion, ownerRig, lowHand, bowls, treats, yarnBall };

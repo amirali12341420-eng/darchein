@@ -858,3 +858,55 @@ body { padding: 0; display: block; min-block-size: 100svh; background: #d9cfbb; 
 .wardrobe-status { min-block-size: 1.2rem; margin: 0.3rem 0 0; text-align: center; font-size: 0.8rem; color: var(--green); }
 .needle-game h3 { display: flex; align-items: center; gap: 0.35rem; }
 .needle-icon { inline-size: 1.6rem; block-size: 1.6rem; }
+
+/* ---- Touch, growth, coach ---- */
+.food-tray.shelf .food-card { touch-action: none; -webkit-user-select: none; user-select: none; }
+.drag-food {
+  position: fixed; z-index: 60; inline-size: 4.2rem; block-size: 4.2rem; pointer-events: none;
+  transform: translate(-50%, -60%) scale(1.15); filter: drop-shadow(0 6px 10px rgb(0 0 0 / 0.3));
+  background-size: 300% 100%; background-repeat: no-repeat;
+}
+.growth-track { margin-block: -0.2rem 0.6rem; }
+.growth-track i { background: linear-gradient(90deg, #8fbf6a, #5f9a45); }
+
+.coach { position: fixed; inset: 0; z-index: 50; pointer-events: none; }
+.coach[hidden] { display: none; }
+.coach-spot {
+  position: fixed; border-radius: 1.4rem; box-shadow: 0 0 0 200vmax rgb(30 20 15 / 0.55), 0 0 0 3px #fff8 inset;
+  transition: left .25s ease, top .25s ease, width .25s ease, height .25s ease;
+}
+.coach-card {
+  position: fixed; inset-inline: 1rem; margin-inline: auto; max-inline-size: 22rem; pointer-events: auto;
+  background: #fffaf2; color: var(--ink); border-radius: 1.3rem; padding: 0.8rem 1rem 0.9rem;
+  box-shadow: 0 10px 30px rgb(0 0 0 / 0.25); animation: coach-pop .35s cubic-bezier(.2,1.4,.4,1);
+}
+.coach-head { display: flex; justify-content: space-between; align-items: center; font-size: 0.8rem; color: var(--muted); }
+.coach-skip { background: none; border: 0; color: var(--muted); font: inherit; padding: 0.3rem; text-decoration: underline; }
+.coach-text { margin: 0.35rem 0 0.6rem; font-size: 1.05rem; line-height: 1.7; font-weight: 600; }
+.coach[data-done] .coach-text { color: #4d8a35; }
+.coach-next { display: block; inline-size: 100%; border: 0; border-radius: 0.9rem; padding: 0.6rem; font: inherit; font-weight: 700; background: var(--green); color: #fff; }
+.coach-next[hidden] { display: none; }
+.coach-finger { position: fixed; font-size: 2.4rem; transform: translate(-30%, -10%); filter: drop-shadow(0 3px 4px rgb(0 0 0 / .35)); }
+.coach-finger[hidden] { display: none; }
+.coach-finger[data-move="stroke"] { animation: coach-stroke 1.6s ease-in-out infinite; }
+.coach-finger[data-move="tap"] { animation: coach-tap 1s ease-in-out infinite; }
+.coach-finger[data-move="drag"] { animation: coach-drag 1.8s ease-in-out infinite; }
+@keyframes coach-pop { from { opacity: 0; transform: translateY(10px) scale(.95); } }
+@keyframes coach-stroke { 0%,100% { translate: 40px 0; } 50% { translate: -40px 10px; } }
+@keyframes coach-tap { 0%,100% { scale: 1; } 50% { scale: .8; } }
+@keyframes coach-drag { 0% { translate: 0 0; opacity: 1; } 80% { translate: 0 -220px; opacity: 1; } 100% { translate: 0 -220px; opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { .coach-finger { animation: none !important; } .coach-card { animation: none; } }
+/* while a treat is dragged the shelf fades so she shows through, and nothing above her catches the drop */
+.dragging-food .food-tray.shelf { opacity: 0.18; transition: opacity .2s; }
+.dragging-food .coach-card, .dragging-food .coach-finger { opacity: 0; pointer-events: none; }
+.coach-intro { margin: 0 0 0.4rem; font-size: 1.35rem; font-weight: 800; line-height: 1.6; color: #b4532a; text-align: center; }
+.coach-intro[hidden] { display: none; }
+.big-line {
+  position: fixed; z-index: 55; inset-inline: 1rem; top: 32%; margin-inline: auto; max-inline-size: 22rem;
+  background: #fffaf2; border-radius: 1.6rem; padding: 1rem 1.2rem 1.2rem; text-align: center;
+  box-shadow: 0 14px 40px rgb(0 0 0 / 0.3); animation: coach-pop .4s cubic-bezier(.2,1.5,.4,1);
+}
+.big-line::after { content: ''; position: absolute; bottom: -12px; inset-inline-end: 3rem; border: 12px solid transparent; border-top-color: #fffaf2; border-bottom: 0; }
+.big-line-who { display: block; font-size: 0.85rem; color: var(--muted); font-weight: 700; }
+.big-line p { margin: 0.3rem 0 0; font-size: 1.6rem; font-weight: 800; line-height: 1.6; color: var(--ink); }
+@media (prefers-reduced-motion: reduce) { .big-line { animation: none; } }

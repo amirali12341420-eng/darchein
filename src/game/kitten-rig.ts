@@ -121,6 +121,12 @@ export class KittenRig {
     return this.point(486, 186);
   }
 
+  /** Plate pixels under a scene point, for telling which part of her a finger touches. */
+  toPlate(x: number, y: number): { x: number; y: number } {
+    const p = this.root.getWorldTransformMatrix().applyInverse(x, y);
+    return { x: p.x + ground.x, y: p.y + ground.y };
+  }
+
   /** Scene position of a point on the body (not the head), given in plate pixels. */
   bodyPoint(x: number, y: number): { x: number; y: number } {
     return this.root.getWorldTransformMatrix().transformPoint(x - ground.x, y - ground.y);
