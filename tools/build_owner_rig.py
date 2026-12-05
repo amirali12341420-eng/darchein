@@ -18,7 +18,7 @@ HAIR = [(318, 330), (440, 330), (452, 420), (446, 520), (318, 540)]
 if HAIR:
     dark = (torso[..., :3].max(axis=2) < 118).astype(np.uint8) * 255
     dark = np.asarray(Image.fromarray(dark).filter(ImageFilter.MaxFilter(5)).filter(ImageFilter.MinFilter(3)).filter(ImageFilter.GaussianBlur(1))) / 255
-    parts['hair'] = (cut(torso, dark * mask(HAIR, 2)), .72)
+    parts['hair'] = (cut(torso, dark * mask(HAIR, 6)), .72)
 
 # Faces: every expression plate is the body plate with only the face changed, so the face patch is wherever any of
 # them differs from the body, inside the head, grown a little and feathered so its edge never shows.

@@ -11,15 +11,20 @@ const plateHeight = (1263 * 1024) / 1400;
 
 /** Measured on the separate arm art, which points left from a shoulder on the right. */
 const armJoints = { shoulder: { x: 900, y: 450 }, elbow: { x: 600, y: 585 }, wrist: { x: 300, y: 560 }, palm: { x: 175, y: 550 } };
-/** Arm plate pixels to body plate pixels: makes the arm as long as the one drawn in the base pose. */
+/** Arm plate pixels to body plate pixels for the hand (its drawn size)… */
 const armScale = 0.62;
+/** …and along the upper arm and forearm, a little longer so her hand reaches the floor and the kitten's tail. */
+const reachScale = 0.72;
 
 const length = (a: Point, b: Point) => Math.hypot(b.x - a.x, b.y - a.y);
 const angle = (a: Point, b: Point) => Math.atan2(b.y - a.y, b.x - a.x);
-const upperLength = length(armJoints.shoulder, armJoints.elbow) * armScale;
-const foreLength = length(armJoints.elbow, armJoints.wrist) * armScale;
-const upperAngle = angle(armJoints.shoulder, armJoints.elbow);
-const foreAngle = angle(armJoints.elbow, armJoints.wrist);
+/** A limb piece as drawn once stretched: x by reachScale, y by armScale. */
+const stretched = (a: Point, b: Point): Point => ({ x: (b.x - a.x) * reachScale, y: (b.y - a.y) * armScale });
+const origin: Point = { x: 0, y: 0 };
+const upperLength = length(origin, stretched(armJoints.shoulder, armJoints.elbow));
+const foreLength = length(origin, stretched(armJoints.elbow, armJoints.wrist));
+const upperAngle = angle(origin, stretched(armJoints.shoulder, armJoints.elbow));
+const foreAngle = angle(origin, stretched(armJoints.elbow, armJoints.wrist));
 
 export interface ArmPose {
   /** Wrist position on the owner's plate. */
@@ -64,8 +69,11 @@ export class OwnerRig {
         .setScale(scale / f.scale);
     };
 
+    // the limb pieces stretch along their length only, so the arm reaches further without a bigger hand
     this.upper = image('upperArm', armJoints.shoulder, armScale);
+    this.upper.scaleX *= reachScale / armScale;
     this.fore = image('forearm', armJoints.elbow, armScale);
+    this.fore.scaleX *= reachScale / armScale;
     this.hand = image('hand', armJoints.wrist, armScale);
     const faces = ['faceBlink', 'faceJoy', 'faceWorried', 'faceSurprised'].filter((name): name is PartName => name in rig.frames).map((name) => {
       const face = image(name, ground);
@@ -87,10 +95,18 @@ export class OwnerRig {
     return { x: local.x + ground.x - offset.x, y: local.y + ground.y - offset.y, hand };
   }
 
-  /** Scene position of the palm for the current arm pose. */
+  /** Scene position of the palm as drawn: a target beyond her reach leaves the hand at full stretch, and props follow it. */
   palm(): Point {
     const offset = palmOffset(this.arm.hand);
-    return this.root.getWorldTransformMatrix().transformPoint(this.arm.x + offset.x - ground.x, this.arm.y + offset.y - ground.y);
+    const wrist = this.wrist();
+    return this.root.getWorldTransformMatrix().transformPoint(wrist.x + offset.x - ground.x, wrist.y + offset.y - ground.y);
+  }
+
+  /** Where the wrist is drawn: the arm pose, pulled in to arm's length. */
+  private wrist(): Point {
+    const distance = Math.min(Math.max(length(shoulder, this.arm), 40), upperLength + foreLength - 1);
+    const line = angle(shoulder, this.arm);
+    return { x: shoulder.x + Math.cos(line) * distance, y: shoulder.y + Math.sin(line) * distance };
   }
 
   draw(time: number, still: boolean) {
