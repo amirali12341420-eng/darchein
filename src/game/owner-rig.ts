@@ -1,0 +1,112 @@
+import type Phaser from 'phaser';
+import rig from './owner-rig.json';
+
+type PartName = keyof typeof rig.frames;
+type Point = { x: number; y: number };
+
+/** Measured on the owner's shared 1024px art plate. */
+const ground: Point = { x: 512, y: 973.5 };
+const shoulder: Point = { x: 402, y: 446 };
+const plateHeight = (1263 * 1024) / 1400;
+
+/** Measured on the separate arm art, which points left from a shoulder on the right. */
+const armJoints = { shoulder: { x: 1030, y: 420 }, elbow: { x: 720, y: 482 }, wrist: { x: 392, y: 428 }, palm: { x: 196, y: 474 } };
+const armScale = 0.56;
+
+const length = (a: Point, b: Point) => Math.hypot(b.x - a.x, b.y - a.y);
+const angle = (a: Point, b: Point) => Math.atan2(b.y - a.y, b.x - a.x);
+const upperLength = length(armJoints.shoulder, armJoints.elbow) * armScale;
+const foreLength = length(armJoints.elbow, armJoints.wrist) * armScale;
+const upperAngle = angle(armJoints.shoulder, armJoints.elbow);
+const foreAngle = angle(armJoints.elbow, armJoints.wrist);
+
+export interface ArmPose {
+  /** Wrist position on the owner's plate. */
+  x: number;
+  y: number;
+  /** Turn of the hand, in degrees from its drawn palm-down angle. */
+  hand: number;
+}
+
+function palmOffset(hand: number): Point {
+  const turn = (hand * Math.PI) / 180;
+  const dx = (armJoints.palm.x - armJoints.wrist.x) * armScale;
+  const dy = (armJoints.palm.y - armJoints.wrist.y) * armScale;
+  return { x: dx * Math.cos(turn) - dy * Math.sin(turn), y: dx * Math.sin(turn) + dy * Math.cos(turn) };
+}
+
+export const restingArm: ArmPose = { x: 398, y: 716, hand: -42 };
+
+export class OwnerRig {
+  readonly root: Phaser.GameObjects.Container;
+  readonly arm: ArmPose = { ...restingArm };
+  joy = false;
+  worried = false;
+
+  private readonly upper: Phaser.GameObjects.Image;
+  private readonly fore: Phaser.GameObjects.Image;
+  private readonly hand: Phaser.GameObjects.Image;
+  private readonly faces = new Map<string, Phaser.GameObjects.Image>();
+  private readonly body: Phaser.GameObjects.Container;
+  private nextBlink = 2600;
+
+  constructor(scene: Phaser.Scene, key: string, height: number) {
+    const texture = scene.textures.get(key);
+    for (const [name, f] of Object.entries(rig.frames)) texture.add(name, 0, f.u, f.v, f.w, f.h);
+
+    const image = (name: PartName, pivot: Point, scale = 1) => {
+      const f = rig.frames[name];
+      return scene.add.image(0, 0, key, name)
+        .setOrigin(((pivot.x - f.x) * f.scale) / f.w, ((pivot.y - f.y) * f.scale) / f.h)
+        .setScale(scale / f.scale);
+    };
+
+    this.upper = image('upperArm', armJoints.shoulder, armScale);
+    this.fore = image('forearm', armJoints.elbow, armScale);
+    this.hand = image('hand', armJoints.wrist, armScale);
+    const faces = ['faceBlink', 'faceJoy', 'faceWorried'].filter((name): name is PartName => name in rig.frames).map((name) => {
+      const face = image(name, ground);
+      this.faces.set(name, face);
+      return face;
+    });
+
+    this.body = scene.add.container(0, 0, [image('torso', ground), ...faces, this.upper, this.hand, this.fore, image('hair', ground)]);
+    this.root = scene.add.container(0, 0, [this.body]).setScale(height / plateHeight);
+    this.draw(0, true);
+  }
+
+  /** Wrist pose that puts the palm on a scene position, wherever she is leaning. */
+  reach(target: Point, hand: number): ArmPose {
+    const local = this.root.getWorldTransformMatrix().applyInverse(target.x, target.y);
+    const offset = palmOffset(hand);
+    return { x: local.x + ground.x - offset.x, y: local.y + ground.y - offset.y, hand };
+  }
+
+  /** Scene position of the palm for the current arm pose. */
+  palm(): Point {
+    const offset = palmOffset(this.arm.hand);
+    return this.root.getWorldTransformMatrix().transformPoint(this.arm.x + offset.x - ground.x, this.arm.y + offset.y - ground.y);
+  }
+
+  draw(time: number, still: boolean) {
+    this.body.setScale(1, still ? 1 : 1 + Math.sin(time / 900) * 0.003);
+
+    // Two-bone reach: the elbow hangs below the line from shoulder to wrist.
+    const distance = Math.min(Math.max(length(shoulder, this.arm), 40), upperLength + foreLength - 1);
+    const line = angle(shoulder, this.arm);
+    const bend = Math.acos(Math.min(1, (upperLength ** 2 + distance ** 2 - foreLength ** 2) / (2 * upperLength * distance)));
+    const upperTurn = line - bend;
+    const elbow = { x: shoulder.x + Math.cos(upperTurn) * upperLength, y: shoulder.y + Math.sin(upperTurn) * upperLength };
+    const wrist = { x: shoulder.x + Math.cos(line) * distance, y: shoulder.y + Math.sin(line) * distance };
+
+    this.upper.setPosition(shoulder.x - ground.x, shoulder.y - ground.y).setRotation(upperTurn - upperAngle);
+    this.fore.setPosition(elbow.x - ground.x, elbow.y - ground.y).setRotation(angle(elbow, wrist) - foreAngle);
+    this.hand.setPosition(wrist.x - ground.x, wrist.y - ground.y).setAngle(this.arm.hand);
+
+    const blinking = !still && time > this.nextBlink;
+    if (time > this.nextBlink + 130) this.nextBlink = time + 2800 + Math.random() * 3200;
+    this.faces.get('faceBlink')?.setVisible(blinking && !this.joy);
+    this.faces.get('faceJoy')?.setVisible(this.joy);
+    this.faces.get('faceWorried')?.setVisible(this.worried && !this.joy && !blinking);
+  }
+}

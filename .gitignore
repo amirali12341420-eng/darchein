@@ -1,0 +1,7 @@
+node_modules/
+dist/
+.DS_Store
+.netlify/
+.claude/settings.local.json
+# The first handoff package; everything in it is in the repository itself.
+darchein-handoff.zip

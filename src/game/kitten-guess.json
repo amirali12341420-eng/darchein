@@ -1,0 +1,31 @@
+{
+ "cell": {
+  "width": 368,
+  "height": 484
+ },
+ "crop": {
+  "x": 213,
+  "y": 66
+ },
+ "scale": 0.56,
+ "frames": {
+  "fists": 0,
+  "behind": 1,
+  "left-flower": 2,
+  "left-empty": 3,
+  "right-flower": 4,
+  "right-empty": 5
+ },
+ "paws": {
+  "left": {
+   "x": 333,
+   "y": 526,
+   "r": 72
+  },
+  "right": {
+   "x": 479,
+   "y": 548,
+   "r": 143
+  }
+ }
+}

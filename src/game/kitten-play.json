@@ -1,0 +1,56 @@
+{
+ "cell": {
+  "width": 384,
+  "height": 288
+ },
+ "frames": {
+  "crouch": {
+   "index": 0,
+   "reach": {
+    "x": 119.0,
+    "y": -69
+   },
+   "clipped": false
+  },
+  "wiggle": {
+   "index": 1,
+   "reach": {
+    "x": 108.0,
+    "y": -17
+   },
+   "clipped": false
+  },
+  "leap": {
+   "index": 2,
+   "reach": {
+    "x": 140.0,
+    "y": -120
+   },
+   "clipped": false
+  },
+  "pin": {
+   "index": 3,
+   "reach": {
+    "x": 109.0,
+    "y": -87
+   },
+   "clipped": false
+  },
+  "bat": {
+   "index": 4,
+   "reach": {
+    "x": 174.0,
+    "y": -50
+   },
+   "clipped": false
+  },
+  "stretch": {
+   "index": 5,
+   "reach": {
+    "x": 109.0,
+    "y": -14
+   },
+   "clipped": false
+  }
+ }
+}

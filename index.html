@@ -1,0 +1,187 @@
+<!doctype html>
+<html lang="fa" dir="rtl">
+  <head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+    <meta name="theme-color" content="#f6f2e7">
+    <!-- Added to the iPhone home screen, the game opens full screen like an app. -->
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="default">
+    <meta name="apple-mobile-web-app-title" content="دارچین">
+    <link rel="apple-touch-icon" href="./apple-touch-icon.png">
+    <link rel="manifest" href="./manifest.webmanifest">
+    <title>خونهٔ دارچین</title>
+  </head>
+  <body>
+    <main class="pet-home">
+      <header class="home-header">
+        <div class="title-row">
+          <h1>خونهٔ <span class="pet-name">دارچین</span></h1>
+          <button id="rename-button" class="rename-button" type="button" aria-label="عوض کردن اسم پت">✎</button>
+        </div>
+        <nav class="room-tabs" aria-label="اتاق‌ها">
+          <button type="button" class="room-tab" data-room="kitchen" aria-pressed="true">آشپزخونه</button>
+          <button type="button" class="room-tab" data-room="bedroom" aria-pressed="false">اتاق خواب</button>
+          <button type="button" class="room-tab" data-room="bathroom" aria-pressed="false">حموم</button>
+        </nav>
+        <div class="header-actions">
+          <button id="shop-button" class="shop-button" type="button" disabled>
+            <span class="coin" aria-hidden="true"></span>
+            فروشگاه
+          </button>
+          <button id="badges-button" class="shop-button badges-button" type="button" disabled>
+            <span class="medal" aria-hidden="true"></span>
+            نشان‌ها
+          </button>
+        </div>
+      </header>
+
+      <section class="game-room" aria-label="دارچین و صاحبش در خونه">
+        <div id="room-view" class="room-view" aria-hidden="true"></div>
+
+        <div class="room-hud" aria-label="وضعیت دارچین">
+          <div class="pet-meters">
+            <div class="pet-meter">
+              <label for="fullness">سیری</label>
+              <progress id="fullness" max="100" value="34"></progress>
+              <span id="fullness-value" aria-hidden="true">۳۴٪</span>
+            </div>
+            <div class="pet-meter">
+              <label for="energy">انرژی</label>
+              <progress id="energy" max="100" value="70"></progress>
+              <span id="energy-value" aria-hidden="true">۷۰٪</span>
+            </div>
+            <div class="pet-meter">
+              <label for="clean">تمیزی</label>
+              <progress id="clean" max="100" value="80"></progress>
+              <span id="clean-value" aria-hidden="true">۸۰٪</span>
+            </div>
+            <div class="pet-meter">
+              <label for="health">سلامتی</label>
+              <progress id="health" max="100" value="100"></progress>
+              <span id="health-value" aria-hidden="true">۱۰۰٪</span>
+            </div>
+          </div>
+          <div class="hud-start">
+            <div class="bond" title="صمیمیت">
+              <span class="bond-heart" aria-hidden="true">♥</span>
+              <span class="visually-hidden">صمیمیت</span>
+              <span id="bond">۰</span>
+            </div>
+            <div class="bond coins" title="سکه">
+              <span class="coin" aria-hidden="true"></span>
+              <span class="visually-hidden">سکه</span>
+              <span id="coins">۱۰۰</span>
+              <span id="coin-gain" class="coin-gain" aria-hidden="true"></span>
+            </div>
+          </div>
+        </div>
+
+        <p id="pet-line" class="pet-line" aria-live="polite" hidden></p>
+      </section>
+      <p id="room-feedback" class="room-feedback" role="status" aria-atomic="true">آشپزخونه داره آماده می‌شه…</p>
+
+      <div class="room-actions">
+        <button id="pet-button" class="pet-button" type="button" disabled>
+          <span class="bond-heart" aria-hidden="true">♥</span>
+          نوازش <span class="pet-name">دارچین</span>
+        </button>
+        <button id="ball-button" class="pet-button" type="button" disabled>
+          <span class="ball-dot" aria-hidden="true"></span>
+          توپ‌بازی
+        </button>
+        <button id="tease-button" class="pet-button tease-button" type="button" disabled>
+          <span aria-hidden="true">😼</span>
+          اذیت کردن
+        </button>
+        <button id="wand-button" class="pet-button wand-button" type="button" disabled hidden>
+          <span aria-hidden="true">🪶</span>
+          بازی با چوب پَر
+        </button>
+        <button id="guess-button" class="pet-button guess-button" type="button" disabled>
+          <span aria-hidden="true">🌸</span>
+          گل یا پوچ
+        </button>
+      </div>
+
+      <section class="guess-tray" aria-labelledby="guess-title" hidden>
+        <div class="guess-head">
+          <h2 id="guess-title">گل یا پوچ</h2>
+          <p id="guess-score" class="guess-score" aria-live="polite">دور ۱ از ۵ · درست: ۰</p>
+        </div>
+        <p class="guess-hint">گل تو کدوم دستشه؟ روی دستش بزن یا یکی از این‌ها رو انتخاب کن.</p>
+        <div class="guess-paws" dir="ltr" role="group" aria-labelledby="guess-title">
+          <button class="pet-button guess-paw" type="button" data-paw="left" disabled><span aria-hidden="true">◀</span> دست چپ</button>
+          <button class="pet-button guess-paw" type="button" data-paw="right" disabled>دست راست <span aria-hidden="true">▶</span></button>
+        </div>
+        <button id="guess-quit" class="guess-quit" type="button" disabled>بسه دیگه</button>
+      </section>
+
+      <section class="sleep-tray" aria-labelledby="sleep-title" hidden>
+        <h2 id="sleep-title">وقت خوابه؟</h2>
+        <button id="sleep-button" class="pet-button sleep-button" type="button" disabled>
+          <span class="moon" aria-hidden="true">☾</span>
+          <span id="sleep-label">خوابوندن دارچین</span>
+        </button>
+        <h2 class="care-title">مراقبت از سلامتی</h2>
+        <div class="care-actions">
+          <button id="thermometer-button" class="pet-button care-button" type="button" disabled>
+            <span aria-hidden="true">🌡</span>
+            دماسنج
+          </button>
+          <button id="medicine-button" class="pet-button care-button" type="button" disabled>
+            <span aria-hidden="true">💧</span>
+            دارو
+          </button>
+        </div>
+      </section>
+
+      <section class="bath-tray" aria-labelledby="bath-title" hidden>
+        <h2 id="bath-title">وقت حمومه؟</h2>
+        <button id="bath-button" class="pet-button bath-button" type="button" disabled>
+          <span class="bubble" aria-hidden="true"></span>
+          حموم کردن <span class="pet-name">دارچین</span>
+        </button>
+      </section>
+
+      <section class="food-tray" aria-labelledby="food-title">
+        <h2 id="food-title">بهش چی می‌دی؟</h2>
+        <div id="food-options" class="food-options" role="group" aria-labelledby="food-title"></div>
+      </section>
+    </main>
+    <dialog id="shop" class="shop" aria-labelledby="shop-title">
+      <header class="shop-header">
+        <h2 id="shop-title">فروشگاه</h2>
+        <span class="bond coins"><span class="coin" aria-hidden="true"></span><span id="shop-coins">۱۰۰</span> سکه</span>
+        <button type="button" class="shop-close" id="shop-close" aria-label="بستن فروشگاه">✕</button>
+      </header>
+      <p class="shop-hint">با هر کار مراقبتی ۵ سکه می‌گیری و هر روز ۳۰ سکه جایزه داری.</p>
+      <div id="shop-list" class="shop-list"></div>
+      <p id="shop-status" class="shop-status" role="status"></p>
+    </dialog>
+    <dialog id="badges" class="shop" aria-labelledby="badges-title">
+      <header class="shop-header">
+        <h2 id="badges-title">نشان‌ها</h2>
+        <span class="bond coins" id="badges-count"></span>
+        <button type="button" class="shop-close" id="badges-close" aria-label="بستن نشان‌ها">✕</button>
+      </header>
+      <p class="shop-hint">هر نشان ۱۰ سکه جایزه داره.</p>
+      <div id="badge-list" class="badge-grid"></div>
+    </dialog>
+    <div id="badge-toast" class="badge-toast" role="status" aria-live="polite" hidden></div>
+    <dialog id="welcome" class="welcome" aria-labelledby="welcome-title">
+      <form method="dialog" id="welcome-form">
+        <img class="welcome-kitten" src="/assets/characters/kitten/kitten-idle.webp" alt="" width="160" height="175">
+        <h2 id="welcome-title">یه بچه‌گربهٔ کوچولو اومده پیشت!</h2>
+        <p id="welcome-text">ازش مراقبت کن: بهش غذا بده، نوازشش کن، باهاش بازی کن، حمومش کن و شب بخوابونش. اول یه اسم براش انتخاب کن.</p>
+        <label for="pet-name-input">اسمش چی باشه؟</label>
+        <input id="pet-name-input" name="name" type="text" autocomplete="off" enterkeyhint="done">
+        <div class="name-suggestions" id="name-suggestions" role="group" aria-label="اسم‌های پیشنهادی"></div>
+        <p id="name-error" class="name-error" role="alert"></p>
+        <button class="pet-button welcome-start" type="submit" id="welcome-start">بریم!</button>
+      </form>
+    </dialog>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>
