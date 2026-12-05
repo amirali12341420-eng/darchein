@@ -22,8 +22,8 @@ def shown(path):
     w, h = round(im.width * s), round(im.height * s)
     return im.resize((w, h), Image.LANCZOS).crop(((w - 720) // 2, (h - 900) // 2, (w - 720) // 2 + 720, (h - 900) // 2 + 900))
 
-def strip(room, background):
-    tall = ENV / room / 'source' / f'{room}-tall.jpeg'
+def strip(room, background, tall_name=None):
+    tall = ENV / room / 'source' / (tall_name or f'{room}-tall.jpeg')
     if not tall.exists():
         return None
     out = Image.open(tall).convert('RGB').resize((1024, 1024), Image.LANCZOS)
@@ -59,3 +59,19 @@ if day:
         slope, offset = np.polyfit(d[:rows, c], n[:rows, c], 1)
         night[..., c] = np.clip(night[..., c] * slope + offset, 0, 255)
     save(Image.fromarray(night.astype(np.uint8)), ENV / 'bedroom/bedroom-night-top.webp')
+
+# Night versions of the kitchen and bathroom: Flow relit the room (padded to a square with blue bars, cropped back here)
+# and its tall version; the strip comes from the tall night image like the day one.
+def unpad(src, width, height):
+    side = max(width, height)
+    img = Image.open(src).convert('RGB').resize((side, side), Image.LANCZOS)
+    return img.crop(((side - width) // 2, (side - height) // 2, (side - width) // 2 + width, (side - height) // 2 + height))
+
+for room, bg_name, size in (('kitchen', 'kitchen-background.webp', (800, 1000)), ('bathroom', 'bathroom.webp', (896, 1200))):
+    padded = ENV / room / 'source' / f'{room}-night-padded.jpeg'
+    if padded.exists():
+        night_bg = ENV / room / f'{room}-night.webp'
+        save(unpad(padded, *size), night_bg)
+        top = strip(room, night_bg, f'{room}-night-tall.jpeg')
+        if top: save(top, ENV / room / f'{room}-night-top.webp')
+

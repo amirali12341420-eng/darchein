@@ -14,6 +14,7 @@ SHEETS = {
     'icons.jpeg': ['bowl', 'moon', 'bath', 'heart', 'yarn', 'wand', 'camera', 'mic', 'shop', 'trophy', 'calendar', 'album'],
     'icons-2.jpeg': ['paw', 'bed', 'thermometer', 'medicine', 'flower', 'laser', 'fish', None, 'house', None, 'pencil', 'coin'],
     'icons-2b.jpeg': [None, None, None, None, None, None, None, 'tease', None, 'speaker', None, None],
+    'icons-3.jpeg': ['chest', 'chest-open', 'stopwatch', 'beanie'],
 }
 
 def bands(profile, gap=6):
@@ -34,7 +35,7 @@ for sheet, names in SHEETS.items():
     art = key(SRC / sheet)
     a = art[..., 3] > 40
     cells = [(r0, r1, c0, c1) for r0, r1 in bands(a.sum(axis=1)) for c0, c1 in bands(a[r0:r1 + 1].sum(axis=0))]
-    assert len(cells) == 12, (sheet, len(cells))
+    assert len(cells) == len(names), (sheet, len(cells))
     for name, (r0, r1, c0, c1) in zip(names, cells):
         if not name: continue
         crop = Image.fromarray(art[r0:r1 + 1, c0:c1 + 1])

@@ -8,11 +8,14 @@ import { lines, pick } from './game/dialogue';
 import { bathe, catchUp, foods, teasePet, giveMedicine, isSick, temperature, loadPet, offerFood, playBall, putToSleep, savePet, strokePet, wakeUp, type Food } from './game/feeding';
 import { cleanName, defaultName, loadProfile, nameLimit, nameSuggestions, saveProfile, type Profile } from './game/profile';
 import { badges as badgeList, checkBadges, count, type Badge, type Stat } from './game/achievements';
-import { buy, catalog, claimDailyBonus, earnCoins, inUse, use, type CoinAction } from './game/shop';
+import { buy, catalog, dayKey, earnCoins, inUse, use, type CoinAction } from './game/shop';
 import { canPlay, coinsPerHit, finishGame, guess, nextRound, rounds, startGame, type GuessGame, type Paw } from './game/guess';
 import { dailyView, recordDaily, streakCap, streakStep, type DailyAction } from './game/daily';
 import { canPlayGame, finishGame as finishMiniGame, games, type GameName } from './game/minigames';
 import { maxSeconds as voiceSeconds, playAsKitten, startRecording, type Recording } from './game/voice';
+import { catMove, emptyBoard, outcome, tttReward, type Board } from './game/ttt';
+import { chestRewards, chestToday, openChest } from './game/chest';
+import { goldCentre, markNeedlePlayed, needlePlayedToday, needleRules, scoreStop } from './game/needle';
 import { addXp, countPet, daysTogether, levelReward, loadLevel, xpFor, xpToNext } from './game/level';
 import { addPhoto, albumLimit, deletePhoto, framePhoto, listPhotos, type Photo } from './game/album';
 import { chime, chomp, click, coin, meow, miss as missSound, pauseSound, purr, setSound, shutter, soundOn, splash, unlockSound } from './game/sound';
@@ -38,7 +41,9 @@ const tasksDot = document.querySelector<HTMLElement>('#tasks-dot')!;
 const levelNumber = document.querySelector<HTMLElement>('#level-number')!;
 const xpFill = document.querySelector<HTMLElement>('#xp-fill')!;
 /** Which shelf is open above the dock in the kitchen: food or play. */
-let shelf: 'food' | 'play' | null = null;
+let shelf: 'food' | 'play' | 'wardrobe' | null = null;
+/** What the wardrobe is trying on Darchein, kept through refreshes until the wardrobe closes. */
+let tryOnLook: { head?: string; neck?: string } | null = null;
 const sleepButton = document.querySelector<HTMLButtonElement>('#sleep-button')!;
 const bathTray = document.querySelector<HTMLElement>('.bath-tray')!;
 const bathButton = document.querySelector<HTMLButtonElement>('#bath-button')!;
@@ -58,6 +63,7 @@ const coinGain = document.querySelector<HTMLElement>('#coin-gain')!;
 const wandButton = document.querySelector<HTMLButtonElement>('#wand-button')!;
 const guessButton = document.querySelector<HTMLButtonElement>('#guess-button')!;
 const laserButton = document.querySelector<HTMLButtonElement>('#laser-button')!;
+const tttButton = document.querySelector<HTMLButtonElement>('#ttt-button')!;
 const fishButton = document.querySelector<HTMLButtonElement>('#fish-button')!;
 const talkButton = document.querySelector<HTMLButtonElement>('#talk-button')!;
 const guessTray = document.querySelector<HTMLElement>('.guess-tray')!;
@@ -158,6 +164,7 @@ function renderPet() {
   // the scene exists only once it has loaded
   if (ready) {
     kitchen.applyLook(state);
+    if (tryOnLook && shelf === 'wardrobe') kitchen.dressKitten(tryOnLook);
     kitchen.setDirt(state.clean);
     kitchen.setSick(isSick(state) && !state.asleep);
   }
@@ -165,9 +172,11 @@ function renderPet() {
   gameRoom.dataset.room = room;
   sleepTray.hidden = room !== 'bedroom';
   kitchenDock.hidden = room !== 'kitchen';
-  if (room !== 'kitchen') shelf = null;
+  if (room !== 'kitchen' && shelf !== 'wardrobe') shelf = null;
   foodTray.hidden = shelf !== 'food';
   playShelf.hidden = shelf !== 'play';
+  document.querySelector<HTMLElement>('#wardrobe')!.hidden = shelf !== 'wardrobe';
+  document.querySelector<HTMLElement>('#wardrobe-button')?.setAttribute('aria-expanded', String(shelf === 'wardrobe'));
   foodToggle.setAttribute('aria-expanded', String(shelf === 'food'));
   playToggle.setAttribute('aria-expanded', String(shelf === 'play'));
   const needs: Record<string, number> = { food: state.fullness, energy: state.energy, clean: state.clean, health: state.health };
@@ -210,7 +219,7 @@ async function play(button: HTMLButtonElement, start: string, end: string, anima
 }
 
 function controls() {
-  return [foodToggle, playToggle, petButton, ballButton, wandButton, guessButton, laserButton, fishButton, talkButton, teaseButton, sleepButton, bathButton, thermometerButton, medicineButton, shopButton, badgesButton, ...roomTabs, ...foodButtons];
+  return [foodToggle, playToggle, petButton, ballButton, wandButton, guessButton, laserButton, fishButton, tttButton, talkButton, teaseButton, sleepButton, bathButton, thermometerButton, medicineButton, shopButton, badgesButton, ...roomTabs, ...foodButtons];
 }
 
 async function giveFood(food: Food, button: HTMLButtonElement) {
@@ -773,14 +782,12 @@ const kitchen = new KitchenScene({
     say(state.asleep
       ? 'دارچین هنوز خوابه. هر وقت خواستی بیدارش کن.'
       : 'دارچین رو نوازش کن، باهاش توپ‌بازی کن یا یه خوراکی بهش بده.');
-    const bonus = claimDailyBonus(state);
-    if (bonus.earned > 0) {
-      state = progress(bonus.state, 'days');
-      savePet(state);
-      renderPet();
-      showCoinGain(bonus.earned);
-      say(`جایزهٔ امروز: ${numberFormat.format(bonus.earned)} سکه! از فروشگاه برای دارچین چیزی بخر.`);
-    }
+    // real evening: lamp-lit rooms from 19:00 to 6:00, checked every minute
+    const isEvening = () => { const h = new Date().getHours(); return h >= 19 || h < 6; };
+    kitchen.setEvening(isEvening(), 0);
+    window.setInterval(() => kitchen.setEvening(isEvening()), 60_000);
+    // the daily bonus now comes from the chest; a save that already took today's flat bonus skips it
+    if (state.bonusDay !== dayKey() && chestToday()) window.setTimeout(showChest, reduceMotion.matches ? 0 : 900);
   },
   onFloorTap(x) {
     throwBall(x);
@@ -1268,3 +1275,340 @@ gameRoom.addEventListener('pointerup', (event) => {
   const next = roomOrder[(roomOrder.indexOf(room) + step + roomOrder.length) % roomOrder.length]!;
   goRoom(next);
 });
+
+// Tic-tac-toe (دوز): the player plays hearts, Darchein plays paw prints; the first move alternates between games.
+const tttTray = document.querySelector<HTMLElement>('.ttt-tray')!;
+const tttBoardEl = document.querySelector<HTMLElement>('#ttt-board')!;
+const tttStatus = document.querySelector<HTMLElement>('#ttt-status')!;
+const tttScore = document.querySelector<HTMLElement>('#ttt-score')!;
+const tttAgain = document.querySelector<HTMLButtonElement>('#ttt-again')!;
+const tttQuit = document.querySelector<HTMLButtonElement>('#ttt-quit')!;
+const markArt = { cat: tttButton.querySelector('img')!.src, you: document.querySelector<HTMLImageElement>('.need-ring[data-need="health"] img')!.src };
+let tttBoard: Board = emptyBoard();
+let tttTurn: 'you' | 'cat' = 'you';
+let tttStarter: 'you' | 'cat' = 'you';
+let tttTally = { you: 0, cat: 0 };
+let tttOver = false;
+
+function renderTtt(win: number[] = []) {
+  tttBoardEl.replaceChildren(...tttBoard.map((mark, i) => {
+    const cell = document.createElement('button');
+    cell.type = 'button';
+    cell.className = 'ttt-cell';
+    cell.disabled = Boolean(mark) || tttOver || tttTurn !== 'you';
+    cell.setAttribute('aria-label', mark === 'you' ? 'قلب تو' : mark === 'cat' ? 'پنجهٔ دارچین' : `خانهٔ ${numberFormat.format(i + 1)}`);
+    if (win.includes(i)) cell.dataset.win = 'true';
+    if (mark) {
+      const img = document.createElement('img');
+      img.src = markArt[mark];
+      img.alt = '';
+      cell.append(img);
+    }
+    cell.addEventListener('click', () => void playerMove(i));
+    return cell;
+  }));
+  tttScore.textContent = `تو ${numberFormat.format(tttTally.you)} · ${petName} ${numberFormat.format(tttTally.cat)}`;
+}
+
+function startTttRound() {
+  tttBoard = emptyBoard();
+  tttOver = false;
+  tttTurn = tttStarter;
+  tttAgain.hidden = true;
+  renderTtt();
+  if (tttTurn === 'cat') void catTurn();
+  else tttStatus.textContent = 'نوبت توئه! یه خونه رو انتخاب کن.';
+}
+
+async function playerMove(i: number) {
+  if (tttOver || tttTurn !== 'you' || tttBoard[i]) return;
+  tttBoard[i] = 'you';
+  click();
+  if (finishIfOver()) return;
+  tttTurn = 'cat';
+  renderTtt();
+  await catTurn();
+}
+
+async function catTurn() {
+  tttStatus.textContent = `${petName} داره فکر می‌کنه…`;
+  renderTtt();
+  kitchen.tttThink(true);
+  await new Promise((resolve) => window.setTimeout(resolve, reduceMotion.matches ? 300 : 700 + Math.random() * 500));
+  kitchen.tttThink(false);
+  if (!tttTray.hidden && !tttOver) {
+    tttBoard[catMove(tttBoard)] = 'cat';
+    meow('ask');
+    if (finishIfOver()) return;
+    tttTurn = 'you';
+    tttStatus.textContent = 'نوبت توئه!';
+    renderTtt();
+  }
+}
+
+function finishIfOver() {
+  const result = outcome(tttBoard);
+  if (!result) return false;
+  tttOver = true;
+  if (result.winner !== 'draw') tttTally[result.winner] += 1;
+  const reward = tttReward(result.winner, dayKey());
+  state = { ...state, coins: state.coins + reward.coins, bond: state.bond + reward.bond };
+  savePet(state);
+  if (reward.coins > 0) showCoinGain(reward.coins);
+  if (result.winner === 'you') chime(); else if (result.winner === 'cat') missSound();
+  tttStatus.textContent = result.winner === 'you'
+    ? `بردی! ${reward.coins ? `${numberFormat.format(reward.coins)} سکه گرفتی.` : 'امروز دیگه سکه نداره، ولی خوش گذشت!'}`
+    : result.winner === 'cat' ? `${petName} برد!` : `مساوی شد. ${numberFormat.format(reward.coins)} سکه.`;
+  renderTtt(result.line);
+  renderPet();
+  void kitchen.tttReact(result.winner);
+  tttStarter = tttStarter === 'you' ? 'cat' : 'you';
+  tttAgain.hidden = false;
+  return true;
+}
+
+tttButton.addEventListener('click', () => {
+  if (!ready || busy || room !== 'kitchen') return;
+  busy = true;
+  gameRoom.dataset.busy = 'true';
+  gameRoom.dataset.game = 'ttt';
+  for (const control of controls()) control.setAttribute('aria-disabled', 'true');
+  tttTally = { you: 0, cat: 0 };
+  tttStarter = 'you';
+  tttTray.hidden = false;
+  say(`دوز با ${petName}! هر کی سه تا پشت هم بچینه برده.`);
+  startTttRound();
+});
+tttAgain.addEventListener('click', () => startTttRound());
+tttQuit.addEventListener('click', () => {
+  tttTray.hidden = true;
+  tttOver = true;
+  delete gameRoom.dataset.game;
+  busy = false;
+  delete gameRoom.dataset.busy;
+  for (const control of controls()) control.removeAttribute('aria-disabled');
+  kitchen.tttThink(false);
+  renderPet();
+  say(`دوز تموم شد: تو ${numberFormat.format(tttTally.you)}، ${petName} ${numberFormat.format(tttTally.cat)}.`);
+});
+
+// Daily reward chest
+const chestDialog = document.querySelector<HTMLDialogElement>('#chest')!;
+const chestBox = document.querySelector<HTMLButtonElement>('#chest-box')!;
+const chestText = document.querySelector<HTMLElement>('#chest-text')!;
+const chestWeek = document.querySelector<HTMLElement>('#chest-week')!;
+const chestDone = document.querySelector<HTMLButtonElement>('#chest-done')!;
+function renderChestWeek(run: number, opened: boolean) {
+  chestWeek.replaceChildren(...chestRewards.map((coins, i) => {
+    const day = document.createElement('span');
+    if (i < run - 1 || (opened && i === run - 1)) day.dataset.done = 'true';
+    if (i === run - 1) day.dataset.today = 'true';
+    const n = document.createElement('b');
+    n.textContent = `روز ${numberFormat.format(i + 1)}`;
+    day.append(n, numberFormat.format(coins));
+    return day;
+  }));
+}
+function showChest() {
+  const today = chestToday();
+  if (!today || chestDialog.open) return;
+  chestBox.disabled = false;
+  document.querySelector<HTMLElement>('#chest-closed')!.hidden = false;
+  document.querySelector<HTMLElement>('#chest-open')!.hidden = true;
+  chestText.textContent = 'بزن تا باز بشه!';
+  chestDone.hidden = true;
+  renderChestWeek(today.run, false);
+  chestDialog.showModal();
+}
+chestBox.addEventListener('click', () => {
+  const got = openChest();
+  if (!got) return;
+  chestBox.disabled = true;
+  document.querySelector<HTMLElement>('#chest-closed')!.hidden = true;
+  document.querySelector<HTMLElement>('#chest-open')!.hidden = false;
+  state = progress({ ...state, coins: state.coins + got.coins, bonusDay: dayKey() }, 'days');
+  savePet(state);
+  renderPet();
+  showCoinGain(got.coins);
+  chime();
+  chestText.textContent = got.run > 1
+    ? `${numberFormat.format(got.coins)} سکه! ${numberFormat.format(got.run)} روزه پشت سر هم اومدی.`
+    : `${numberFormat.format(got.coins)} سکه! فردا هم بیا، جایزه‌اش بیشتره.`;
+  renderChestWeek(got.run, true);
+  chestDone.hidden = false;
+});
+chestDone.addEventListener('click', () => chestDialog.close());
+
+// Golden needle, once a day from the tasks page.
+const needleButton = document.querySelector<HTMLButtonElement>('#needle-button')!;
+const needleResult = document.querySelector<HTMLElement>('#needle-result')!;
+const needleHand = document.querySelector<SVGGElement>('#needle-hand')!;
+let needleAngle = 0;
+let needleSpin = 0;
+let needleCentre = 0;
+function arc(r: number, from: number, to: number) {
+  const point = (deg: number) => {
+    const rad = ((deg - 90) * Math.PI) / 180;
+    return `${(r * Math.cos(rad)).toFixed(2)} ${(r * Math.sin(rad)).toFixed(2)}`;
+  };
+  return `M ${point(from)} A ${r} ${r} 0 ${to - from > 180 ? 1 : 0} 1 ${point(to)}`;
+}
+function drawNeedleZones() {
+  const g = needleRules.goldWidth / 2;
+  document.querySelector('#needle-gold')!.setAttribute('d', arc(78, needleCentre - g, needleCentre + g));
+  document.querySelector('#needle-silver')!.setAttribute('d', arc(78, needleCentre - g - needleRules.silverWidth, needleCentre + g + needleRules.silverWidth));
+}
+function renderNeedle() {
+  if (needleSpin) return;
+  const played = needlePlayedToday();
+  needleButton.disabled = played;
+  needleButton.textContent = played ? 'فردا دوباره بیا' : 'بچرخون!';
+  if (played && !needleResult.textContent) needleResult.textContent = 'امروز عقربه رو گرفتی.';
+  needleCentre ||= goldCentre();
+  drawNeedleZones();
+  needleHand.setAttribute('transform', `rotate(${needleAngle})`);
+}
+needleButton.addEventListener('click', () => {
+  if (needlePlayedToday()) return;
+  if (!needleSpin) {
+    needleCentre = goldCentre();
+    drawNeedleZones();
+    needleResult.textContent = '';
+    needleButton.textContent = 'وایسا!';
+    let last = performance.now();
+    const speed = reduceMotion.matches ? needleRules.degreesPerSecond / 2 : needleRules.degreesPerSecond;
+    const turn = (now: number) => {
+      needleAngle = (needleAngle + ((now - last) / 1000) * speed) % 360;
+      last = now;
+      needleHand.setAttribute('transform', `rotate(${needleAngle})`);
+      needleSpin = requestAnimationFrame(turn);
+    };
+    needleSpin = requestAnimationFrame(turn);
+    return;
+  }
+  cancelAnimationFrame(needleSpin);
+  needleSpin = 0;
+  const result = scoreStop(needleAngle, needleCentre);
+  markNeedlePlayed();
+  state = { ...state, coins: state.coins + result.coins };
+  savePet(state);
+  showCoinGain(result.coins);
+  if (result.zone === 'gold') chime(); else if (result.zone === 'miss') missSound();
+  needleResult.textContent = result.zone === 'gold' ? `طلایی! ${numberFormat.format(result.coins)} سکه` : result.zone === 'silver' ? `نقره‌ای! ${numberFormat.format(result.coins)} سکه` : `نزدیک بود! ${numberFormat.format(result.coins)} سکه`;
+  renderPet();
+  renderNeedle();
+});
+document.querySelector<HTMLButtonElement>('#tasks-button')!.addEventListener('click', () => renderNeedle());
+
+// Wardrobe: pick a hat or neckwear to try it on Darchein straight away; wear what you own or buy it here.
+const wardrobe = document.querySelector<HTMLElement>('#wardrobe')!;
+const wardrobeButton = document.querySelector<HTMLButtonElement>('#wardrobe-button')!;
+const wardrobeItems = document.querySelector<HTMLElement>('#wardrobe-items')!;
+const wardrobeAction = document.querySelector<HTMLButtonElement>('#wardrobe-action')!;
+const wardrobeStatus = document.querySelector<HTMLElement>('#wardrobe-status')!;
+const baseSwatch: Record<string, string> = { hat: '#d9a23a', collar: '#c9473f', bow: '#5f8a4f' };
+let wardrobeSlot: 'head' | 'neck' = 'head';
+let tryingOn: string | null = null;
+
+function closeWardrobe() {
+  if (shelf !== 'wardrobe') return;
+  shelf = null;
+  tryingOn = null;
+  tryOnLook = null;
+  wardrobe.hidden = true;
+  wardrobeButton.setAttribute('aria-expanded', 'false');
+  if (ready) kitchen.applyLook(state);
+  renderPet();
+}
+
+function renderWardrobe() {
+  const items = catalog.filter((entry) => entry.kind === 'wear' && entry.slot === wardrobeSlot);
+  for (const tab of document.querySelectorAll<HTMLButtonElement>('.wardrobe-tab')) tab.setAttribute('aria-selected', String(tab.dataset.slot === wardrobeSlot));
+  wardrobeItems.replaceChildren(...items.map((entry) => {
+    const card = document.createElement('button');
+    card.type = 'button';
+    card.className = 'wardrobe-card';
+    card.setAttribute('aria-pressed', String(tryingOn === entry.id));
+    const worn = state.worn[entry.slot!] === entry.id;
+    if (worn) card.dataset.worn = 'true';
+    const swatch = document.createElement('span');
+    swatch.className = 'swatch';
+    swatch.style.background = entry.swatch ?? baseSwatch[entry.id] ?? '#ccc';
+    const label = document.createElement('span');
+    label.textContent = entry.label;
+    const note = document.createElement('small');
+    note.textContent = worn ? 'تنشه' : state.owned.includes(entry.id) ? 'داری' : `${numberFormat.format(entry.price)} سکه`;
+    card.append(swatch, label, note);
+    card.addEventListener('click', () => {
+      tryingOn = tryingOn === entry.id ? null : entry.id;
+      tryOnLook = tryingOn ? { ...state.worn, [wardrobeSlot]: tryingOn } : null;
+      kitchen.dressKitten(tryOnLook ?? state.worn);
+      wardrobeStatus.textContent = tryingOn ? `${entry.label} رو روی ${petName} امتحان می‌کنی.` : '';
+      renderWardrobe();
+    });
+    return card;
+  }));
+  const chosen = tryingOn ? catalog.find((entry) => entry.id === tryingOn) : undefined;
+  const wornNow = state.worn[wardrobeSlot];
+  if (!chosen) {
+    wardrobeAction.textContent = wornNow ? 'درآوردن' : 'یکی رو انتخاب کن';
+    wardrobeAction.disabled = !wornNow;
+  } else if (state.worn[wardrobeSlot] === chosen.id) {
+    wardrobeAction.textContent = 'درآوردن';
+    wardrobeAction.disabled = false;
+  } else if (state.owned.includes(chosen.id)) {
+    wardrobeAction.textContent = 'بپوش';
+    wardrobeAction.disabled = false;
+  } else {
+    wardrobeAction.textContent = `بخر و بپوش (${numberFormat.format(chosen.price)} سکه)`;
+    wardrobeAction.disabled = state.coins < chosen.price;
+  }
+}
+
+wardrobeButton.addEventListener('click', () => {
+  if (!ready || busy) return;
+  if (shelf === 'wardrobe') {
+    closeWardrobe();
+    return;
+  }
+  shelf = 'wardrobe';
+  tryingOn = null;
+  wardrobeStatus.textContent = '';
+  wardrobe.hidden = false;
+  wardrobeButton.setAttribute('aria-expanded', 'true');
+  renderPet();
+  renderWardrobe();
+});
+for (const tab of document.querySelectorAll<HTMLButtonElement>('.wardrobe-tab')) {
+  tab.addEventListener('click', () => {
+    wardrobeSlot = tab.dataset.slot === 'neck' ? 'neck' : 'head';
+    tryingOn = null;
+    tryOnLook = null;
+    kitchen.applyLook(state);
+    renderWardrobe();
+  });
+}
+wardrobeAction.addEventListener('click', () => {
+  const chosen = tryingOn ? catalog.find((entry) => entry.id === tryingOn) : undefined;
+  if (!chosen) {
+    const worn = state.worn[wardrobeSlot];
+    if (worn) state = use(state, worn).state;
+  } else if (state.worn[wardrobeSlot] === chosen.id) {
+    state = use(state, chosen.id).state;
+  } else if (state.owned.includes(chosen.id)) {
+    state = progress(use(state, chosen.id).state);
+  } else {
+    const result = buy(state, chosen.id);
+    wardrobeStatus.textContent = result.message.replaceAll(defaultName, petName);
+    if (!result.ok) return;
+    state = progress(result.state);
+    speak(pick(chosen.slot === 'head' ? [...lines.wear.any, ...lines.wear.hat] : lines.wear.any));
+  }
+  savePet(state);
+  tryingOn = null;
+  tryOnLook = null;
+  kitchen.applyLook(state);
+  renderPet();
+  renderWardrobe();
+});
+document.querySelector<HTMLButtonElement>('#wardrobe-close')!.addEventListener('click', closeWardrobe);

@@ -12,12 +12,24 @@ export interface ShopItem {
   slot?: Slot;
   /** Where the item ends up, shown on its card. */
   note: string;
+  /** A colour variant of another wearable: drawn from `base` with its hue band around `hue[0]` turned to `hue[1]`. */
+  base?: string;
+  hue?: [from: number, to: number, band: number];
+  /** The colour shown on its card. */
+  swatch?: string;
 }
 
 export const catalog: readonly ShopItem[] = [
   { id: 'collar', label: 'قلادهٔ زنگوله‌دار', price: 20, kind: 'wear', slot: 'neck', note: 'دور گردن' },
   { id: 'bow', label: 'پاپیون خال‌خالی', price: 30, kind: 'wear', slot: 'neck', note: 'دور گردن' },
   { id: 'hat', label: 'کلاه بافتنی', price: 60, kind: 'wear', slot: 'head', note: 'روی سر' },
+  // colour variants, proposed prices waiting for approval
+  { id: 'hat-pink', label: 'کلاه بافتنی صورتی', price: 60, kind: 'wear', slot: 'head', note: 'روی سر', base: 'hat', hue: [35, 335, 30], swatch: '#e58fb1' },
+  { id: 'hat-blue', label: 'کلاه بافتنی آبی', price: 60, kind: 'wear', slot: 'head', note: 'روی سر', base: 'hat', hue: [35, 205, 30], swatch: '#6fa3d8' },
+  { id: 'collar-blue', label: 'قلادهٔ آبی', price: 20, kind: 'wear', slot: 'neck', note: 'دور گردن', base: 'collar', hue: [10, 212, 16], swatch: '#4f86c6' },
+  { id: 'collar-purple', label: 'قلادهٔ بنفش', price: 20, kind: 'wear', slot: 'neck', note: 'دور گردن', base: 'collar', hue: [10, 280, 16], swatch: '#9a6cc4' },
+  { id: 'bow-red', label: 'پاپیون قرمز', price: 30, kind: 'wear', slot: 'neck', note: 'دور گردن', base: 'bow', hue: [88, 355, 30], swatch: '#d0525a' },
+  { id: 'bow-blue', label: 'پاپیون آبی', price: 30, kind: 'wear', slot: 'neck', note: 'دور گردن', base: 'bow', hue: [88, 210, 30], swatch: '#5a8fd0' },
   { id: 'blue-yarn', label: 'کاموای آبی', price: 25, kind: 'toy', note: 'برای توپ‌بازی' },
   { id: 'wand', label: 'چوب پَر', price: 40, kind: 'toy', note: 'یه بازی تازه تو آشپزخونه' },
   { id: 'plant', label: 'گلدون مونسترا', price: 30, kind: 'decor', note: 'اتاق خواب' },

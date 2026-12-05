@@ -1,5 +1,5 @@
 import Phaser from 'phaser';
-import { feedingAssets, roomTops, wearSheets } from './feeding-assets';
+import { feedingAssets, roomNights, roomTops, wearSheets } from './feeding-assets';
 import { createFeedingWrist } from './feeding-wrist';
 import type { Food } from './feeding';
 import { KittenRig } from './kitten-rig';
@@ -7,6 +7,9 @@ import { OwnerRig, restingArm, type ArmPose } from './owner-rig';
 import play from './kitten-play.json';
 import guessArt from './kitten-guess.json';
 import type { Paw } from './guess';
+import { recolor } from './recolor';
+import { item as shopItem } from './shop';
+import rigFrames from './kitten-rig.json';
 import bedroom from './bedroom.json';
 import bath from './bath.json';
 import health from './health.json';
@@ -34,6 +37,8 @@ const guessSpot = { x: 250, y: 800 };
 /** Floor areas the finger games use, kept clear of the owner on the right. */
 const laserArea = { left: 50, right: 340, top: 770, bottom: 830 };
 const fishArea = { left: 60, right: 330 };
+/** How much the blue night tint shows in the evening while the lights are on (full night is `nightStrength`). */
+const eveningShade = 0.16;
 const ballRadius = 15;
 const floorY = 790;
 const ballRest = { x: 382, y: floorY - ballRadius };
@@ -121,6 +126,9 @@ export class KitchenScene extends Phaser.Scene {
   private bedroomNight!: Phaser.GameObjects.Image;
   private nightShade!: Phaser.GameObjects.Rectangle;
   private bedroomNightTop?: Phaser.GameObjects.Image;
+  /** Real evening (19:00 to 6:00): the rooms are lamp-lit and a light blue tint settles on everything. */
+  private evening = false;
+  private eveningLayers: Phaser.GameObjects.Image[] = [];
   private sleeper!: Phaser.GameObjects.Image;
   private blanket!: Phaser.GameObjects.Image;
   private nextSnore = 0;
@@ -134,6 +142,7 @@ export class KitchenScene extends Phaser.Scene {
     this.load.on(Phaser.Loader.Events.PROGRESS, (value: number) => this.eventsBridge.onLoadProgress?.(value));
     this.load.image('kitchen', feedingAssets.kitchen);
     for (const [key, url] of Object.entries(roomTops)) this.load.image(key, url);
+    for (const [key, url] of Object.entries(roomNights)) this.load.image(key, url);
     this.load.image('bedroom-day', feedingAssets.bedroomDay);
     this.load.image('bedroom-night', feedingAssets.bedroomNight);
     this.load.image('bedroom-props', feedingAssets.bedroomProps);
@@ -176,13 +185,16 @@ export class KitchenScene extends Phaser.Scene {
     this.rug = this.add.image(150, 800, 'shop-props', 'rug').setOrigin(0.5, 0.62).setVisible(false);
     this.rug.setScale(250 / this.rug.width);
     this.cameras.main.setScroll(0, -roomTop);
-    this.kitchenThings.push(this.kitchenBackground, ...this.addTop('kitchen-top'), this.rug, ...this.addBowl(58, 754, 0), ...this.addBowl(114, 728, 1));
+    this.eveningLayers = [...this.addEvening('kitchen-night', 'kitchen-night-top')];
+    this.kitchenThings.push(this.kitchenBackground, ...this.addTop('kitchen-top'), ...this.eveningLayers, this.rug, ...this.addBowl(58, 754, 0), ...this.addBowl(114, 728, 1));
     this.plant = this.add.image(36, 770, 'shop-props', 'plant').setOrigin(0.5, 1).setVisible(false);
     this.plant.setScale(250 / this.plant.height);
     this.bedroomNightTop = this.addTop('bedroom-night-top')[0];
     this.bedroomNightTop?.setAlpha(0);
     this.bedroomThings.push(this.bedroomDay, ...this.addTop('bedroom-day-top'), this.bedroomNight, ...(this.bedroomNightTop ? [this.bedroomNightTop] : []), this.plant, ...this.addBed());
-    this.bathroomThings.push(this.addBackground('bathroom'), ...this.addTop('bathroom-top'), ...this.addTub());
+    const bathEvening = this.addEvening('bathroom-night', 'bathroom-night-top');
+    this.eveningLayers.push(...bathEvening);
+    this.bathroomThings.push(this.addBackground('bathroom'), ...this.addTop('bathroom-top'), ...bathEvening, ...this.addTub());
     this.add.ellipse(layout.owner.x + 22, layout.owner.y - 7, 287, 36, 0x62411f, 0.21);
     this.kittenShadow = this.add.ellipse(layout.kitten.x, layout.kitten.y - 7, 149, 24, 0x62411f, 0.23);
     // Petting needs the arm over the kitten; feeding needs the kitten's muzzle over the palm.
@@ -355,8 +367,8 @@ export class KitchenScene extends Phaser.Scene {
     const seat = { x: bed.x - bed.width * 0.62, y: floorY - 2 };
 
     if (reducedMotion) {
-      this.bedroomNight.setAlpha(0);
-      this.nightShade.setAlpha(0);
+      this.bedroomNight.setAlpha(this.evening ? 1 : 0);
+      this.nightShade.setAlpha(this.evening ? eveningShade : 0);
       this.blanket.setVisible(false);
       this.sleeper.setVisible(false);
       this.sitAt(seat);
@@ -481,8 +493,7 @@ export class KitchenScene extends Phaser.Scene {
 
   /** What the shop changed: worn items, the yarn ball in use and decor in the rooms. */
   applyLook(state: PetState) {
-    this.kittenRig.worn = { ...state.worn };
-    this.worn = { ...state.worn };
+    this.dressKitten(state.worn);
     this.ball.setTexture(state.ball === 'blue-yarn' ? 'yarn-ball-blue' : 'yarn-ball').setDisplaySize(ballRadius * 2, ballRadius * 2);
     this.rug.setData('placed', state.decor.includes('rug')).setVisible(this.room === 'kitchen' && state.decor.includes('rug'));
     this.plant.setData('placed', state.decor.includes('plant')).setVisible(this.room === 'bedroom' && state.decor.includes('plant'));
@@ -740,6 +751,65 @@ export class KitchenScene extends Phaser.Scene {
   /** Her mouth follows the loudness of the voice she is repeating. */
   mouthLevel(level: number) {
     this.kittenRig.mouth = level > 0.12 ? 'open' : 'rest';
+  }
+
+  /** Tic-tac-toe: she tilts her head while she thinks about her move. */
+  tttThink(on: boolean) {
+    const kitten = this.kittenRig;
+    kitten.lookUp = on;
+    this.tweens.add({ targets: kitten.pose, tilt: on ? -8 : 0, headX: on ? -4 : 0, duration: 260, ease: 'Sine.easeInOut' });
+  }
+
+  /** Tic-tac-toe result on both faces: she gloats when she wins and sulks when she loses. */
+  async tttReact(result: 'cat' | 'you' | 'draw') {
+    const kitten = this.kittenRig;
+    const { owner } = this;
+    kitten.mouth = result === 'cat' ? 'smile' : result === 'you' ? 'yuck' : 'rest';
+    owner.joy = result === 'you';
+    owner.surprised = result === 'cat';
+    if (result === 'cat') this.showHeart(kitten.crown());
+    await this.wait(1400);
+    kitten.mouth = 'rest';
+    owner.joy = false;
+    owner.surprised = false;
+  }
+
+  /** Puts worn items on both the seated kitten and the moving sprites, making colour variants on first use. */
+  dressKitten(worn: { head?: string; neck?: string }) {
+    const base = (id?: string) => (id ? shopItem(id)?.base ?? id : undefined);
+    for (const id of [worn.head, worn.neck]) if (id) this.makeVariant(id);
+    const rig = this.kittenRig;
+    rig.worn = { ...worn };
+    rig.wornBase = { head: base(worn.head), neck: base(worn.neck) };
+    const part = (b?: string) => (b === 'hat' ? 'wearHat' : b === 'collar' ? 'wearCollar' : b === 'bow' ? 'wearBow' : undefined);
+    rig.wearTextures = {};
+    for (const id of [worn.head, worn.neck]) {
+      const name = part(base(id));
+      if (id && name && shopItem(id)?.base) rig.wearTextures[name] = `kitten-rig-${id}`;
+    }
+    this.worn = { ...worn };
+  }
+
+  /** A colour variant's textures: the seated kitten's layer and each moving sheet, hue-shifted from the base item. */
+  private makeVariant(id: string) {
+    const entry = shopItem(id);
+    if (!entry?.base || !entry.hue) return;
+    const [from, to, band] = entry.hue;
+    const rigName = entry.base === 'hat' ? 'wearHat' : entry.base === 'collar' ? 'wearCollar' : 'wearBow';
+    const rigKey = `kitten-rig-${id}`;
+    if (!this.textures.exists(rigKey)) {
+      const f = (rigFrames.frames as Record<string, { u: number; v: number; w: number; h: number }>)[rigName];
+      if (f) this.textures.addCanvas(rigKey, recolor(this.textures.get('kitten-rig').getSourceImage() as CanvasImageSource, f.u, f.v, f.w, f.h, from, to, band));
+    }
+    for (const sheet of [walkKey, 'kitten-motion', playKey]) {
+      const baseKey = `${sheet}-wear-${entry.base}`;
+      const key = `${sheet}-wear-${id}`;
+      if (this.textures.exists(key) || !this.textures.exists(baseKey)) continue;
+      const source = this.textures.get(baseKey).getSourceImage() as HTMLImageElement;
+      const canvas = recolor(source, 0, 0, source.width, source.height, from, to, band);
+      const size = sheet === playKey ? { frameWidth: play.cell.width, frameHeight: play.cell.height } : { frameWidth: motionFrameSize, frameHeight: motionFrameSize };
+      this.textures.addSpriteSheet(key, canvas as unknown as HTMLImageElement, size);
+    }
   }
 
   /** The time left in the running finger game, in whole seconds. */
@@ -1186,6 +1256,22 @@ export class KitchenScene extends Phaser.Scene {
     return [this.add.image(0, -roomTop, key).setOrigin(0, 0)];
   }
 
+  /** A room's lamp-lit evening picture and its wall strip, faded in over the day ones at night. */
+  private addEvening(key: string, topKey: string): Phaser.GameObjects.Image[] {
+    if (!this.textures.exists(key)) return [];
+    return [this.addBackground(key).setAlpha(0), ...this.addTop(topKey).map((top) => top.setAlpha(0))];
+  }
+
+  /** Switches between day and evening; the bedroom uses its lamp-lit night picture while the kitten is awake. */
+  setEvening(on: boolean, fade = 1200) {
+    if (on === this.evening) return;
+    this.evening = on;
+    this.tweens.add({ targets: this.eveningLayers, alpha: on ? 1 : 0, duration: fade });
+    if (this.asleep) return;
+    this.tweens.add({ targets: this.bedroomNight, alpha: on ? 1 : 0, duration: fade });
+    this.tweens.add({ targets: this.nightShade, alpha: on ? eveningShade : 0, duration: fade });
+  }
+
   private addBackground(key: string) {
     const image = this.add.image(roomSize.width / 2, roomSize.height / 2, key);
     return image.setScale(Math.max(roomSize.width / image.width, roomSize.height / image.height));
@@ -1337,9 +1423,9 @@ export class KitchenScene extends Phaser.Scene {
   }
 
   private switchLights(on: boolean, duration: number): Promise<void> {
-    this.tweens.add({ targets: this.nightShade, alpha: on ? 0 : nightStrength, duration });
+    this.tweens.add({ targets: this.nightShade, alpha: on ? (this.evening ? eveningShade : 0) : nightStrength, duration });
     return new Promise((resolve) => {
-      this.tweens.add({ targets: this.bedroomNight, alpha: on ? 0 : 1, duration, onComplete: () => resolve() });
+      this.tweens.add({ targets: this.bedroomNight, alpha: on ? (this.evening ? 1 : 0) : 1, duration, onComplete: () => resolve() });
     });
   }
 

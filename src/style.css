@@ -792,3 +792,69 @@ body { padding: 0; display: block; min-block-size: 100svh; background: #d9cfbb; 
 @media (prefers-reduced-motion: reduce) {
   .need-ring[data-low], .loading-screen img, .level-coin.bump, .shelf, .panel { animation: none; }
 }
+
+/* Tic-tac-toe */
+.ttt-board { direction: ltr; display: grid; grid-template-columns: repeat(3, 1fr); gap: 0.4rem; inline-size: min(100%, 15rem); margin: 0 auto; }
+.ttt-cell { aspect-ratio: 1; border: 0; border-radius: 1rem; background: #f3e8d2; display: grid; place-items: center; padding: 0; cursor: pointer; touch-action: manipulation; box-shadow: inset 0 -3px 0 #e3d3b1; }
+.ttt-cell img { inline-size: 70%; block-size: 70%; object-fit: contain; animation: ttt-in 260ms var(--ease-out); }
+.ttt-cell:disabled { cursor: default; }
+.ttt-cell[data-win] { background: #f8dfa2; box-shadow: inset 0 -3px 0 #e0b65a; }
+@keyframes ttt-in { from { transform: scale(0.3) rotate(-20deg); opacity: 0; } }
+.ttt-actions { display: flex; justify-content: center; align-items: center; gap: 0.6rem; margin-block-start: 0.6rem; }
+.ttt-actions .pet-button { min-block-size: 2.6rem; padding-inline: 1rem; }
+.ttt-actions .pet-button[hidden] { display: none; }
+.ttt-actions .guess-quit { margin: 0; }
+@media (prefers-reduced-motion: reduce) { .ttt-cell img { animation: none; } }
+
+/* Daily reward chest */
+.chest-card { display: grid; justify-items: center; gap: 0.6rem; text-align: center; background: radial-gradient(circle at 50% 30%, #fff6e3, #f6e3c3 75%); }
+.chest-card:not([open]) { display: none; }
+.chest-card h2 { font-size: 1.4rem; }
+.chest-box { position: relative; inline-size: 9rem; block-size: 9rem; padding: 0; border: 0; background: none; cursor: pointer; touch-action: manipulation; }
+.chest-box img { inline-size: 100%; block-size: 100%; object-fit: contain; }
+.chest-box img[hidden] { display: none; }
+.chest-box:not(:disabled) img { animation: chest-wiggle 1.4s ease-in-out infinite; }
+.chest-box:disabled { cursor: default; }
+.chest-box:disabled img { animation: chest-pop 420ms var(--ease-out); }
+@keyframes chest-wiggle { 0%, 70%, 100% { transform: rotate(0); } 76% { transform: rotate(-7deg) scale(1.04); } 84% { transform: rotate(6deg) scale(1.04); } 92% { transform: rotate(-3deg); } }
+@keyframes chest-pop { 0% { transform: scale(0.8); } 60% { transform: scale(1.15); } }
+.chest-text { font-weight: 700; font-size: 1rem; min-block-size: 1.6rem; }
+.chest-week { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 0.25rem; inline-size: 100%; }
+.chest-week span { display: grid; gap: 0.05rem; padding: 0.35rem 0; border-radius: 0.6rem; background: #fffaf0b0; color: var(--muted); font-size: 0.68rem; }
+.chest-week span b { color: var(--ink); font-size: 0.85rem; }
+.chest-week span[data-done] { background: #f3d98a; color: #5b4310; }
+.chest-week span[data-today] { outline: 2px solid #d79a2b; }
+.chest-done { inline-size: 100%; }
+.chest-done[hidden] { display: none; }
+@media (prefers-reduced-motion: reduce) { .chest-box img { animation: none !important; } }
+
+/* Golden needle */
+.needle-game { display: grid; justify-items: center; gap: 0.4rem; margin-block-start: 1rem; padding-block-start: 0.8rem; border-block-start: 1px dashed #e3d6bb; }
+.needle-game h3 { margin: 0; font-size: 1rem; }
+.needle-game .shop-hint { text-align: center; margin: 0 !important; }
+.needle-dial { inline-size: 10rem; block-size: 10rem; }
+.dial-face { fill: #f6ecd7; stroke: #e3d3b1; stroke-width: 6; }
+.dial-silver { fill: none; stroke: #c9ced6; stroke-width: 14; }
+.dial-gold { fill: none; stroke: #f2c14e; stroke-width: 14; }
+.dial-hand { stroke: var(--ink); stroke-width: 6; stroke-linecap: round; }
+.dial-cap { fill: var(--ink); }
+.needle-button { min-inline-size: 9rem; }
+.needle-result { min-block-size: 1.4rem; font-weight: 700; }
+
+/* Wardrobe */
+.wardrobe-tabs { display: flex; gap: 0.2rem; padding: 0.15rem; border-radius: 999px; background: #efe6d2; }
+.wardrobe-tab { padding: 0.2rem 0.8rem; border: 0; border-radius: 999px; background: none; color: var(--muted); font: 700 0.8rem/1.5 Vazirmatn, Tahoma, sans-serif; cursor: pointer; }
+.wardrobe-tab[aria-selected='true'] { background: var(--green); color: #fffaf0; }
+.wardrobe-items { display: flex; gap: 0.5rem; overflow-x: auto; padding: 0.4rem 0.1rem 0.5rem; scroll-snap-type: x mandatory; }
+.wardrobe-card { flex: none; inline-size: 5.4rem; display: grid; justify-items: center; gap: 0.2rem; padding: 0.5rem 0.2rem; border: 2px solid transparent; border-radius: 1rem; background: #f6ecd7; color: var(--ink); font: 700 0.72rem/1.4 Vazirmatn, Tahoma, sans-serif; cursor: pointer; scroll-snap-align: start; touch-action: manipulation; }
+.wardrobe-card[aria-pressed='true'] { border-color: var(--green); background: #eef3e6; }
+.wardrobe-card .swatch { inline-size: 2.2rem; block-size: 2.2rem; border-radius: 50%; box-shadow: inset 0 -3px 0 #0002, 0 2px 4px #0002; display: grid; place-items: center; }
+.wardrobe-card .swatch img { inline-size: 1.6rem; }
+.wardrobe-card small { color: var(--muted); font-weight: 600; font-size: 0.68rem; }
+.wardrobe-card[data-worn] small { color: var(--green); }
+.wardrobe-actions { display: flex; align-items: center; justify-content: center; gap: 0.6rem; }
+.wardrobe-actions .pet-button { min-block-size: 2.6rem; padding-inline: 1.1rem; }
+.wardrobe-actions .guess-quit { margin: 0; }
+.wardrobe-status { min-block-size: 1.2rem; margin: 0.3rem 0 0; text-align: center; font-size: 0.8rem; color: var(--green); }
+.needle-game h3 { display: flex; align-items: center; gap: 0.35rem; }
+.needle-icon { inline-size: 1.6rem; block-size: 1.6rem; }

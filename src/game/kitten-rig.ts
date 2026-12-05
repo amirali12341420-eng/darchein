@@ -39,6 +39,10 @@ export class KittenRig {
   sick = false;
   /** Items bought in the shop and currently worn. */
   worn: { neck?: string; head?: string } = {};
+  /** Base item of each worn id (a colour variant like 'hat-pink' is a 'hat'), and the variant's texture if it has one. */
+  wornBase: { neck?: string; head?: string } = {};
+  wearTextures: Partial<Record<'wearHat' | 'wearCollar' | 'wearBow', string>> = {};
+  private rigKey = '';
   /** 0 clean, 1 as dusty as the art shows. */
   dirt = 0;
 
@@ -51,6 +55,7 @@ export class KittenRig {
   private nextTwitch = 3200;
 
   constructor(scene: Phaser.Scene, key: string, height: number) {
+    this.rigKey = key;
     const texture = scene.textures.get(key);
     for (const [name, f] of Object.entries(rig.frames)) texture.add(name, 0, f.u, f.v, f.w, f.h);
 
@@ -164,9 +169,7 @@ export class KittenRig {
     this.show('faceYuck', this.mouth === 'yuck');
     this.show('faceAngry', this.mouth === 'angry');
     this.show('faceSick', unwell);
-    this.show('wearCollar', this.worn.neck === 'collar');
-    this.show('wearBow', this.worn.neck === 'bow');
-    this.show('wearHat', this.worn.head === 'hat');
+    this.dress();
     for (const name of ['dirtBody', 'dirtHead']) this.parts.get(name as PartName)?.setVisible(this.dirt > 0).setAlpha(this.dirt);
   }
 
@@ -180,10 +183,26 @@ export class KittenRig {
     const closed = Math.max(this.pose.lids, blink);
     this.show('eyesHalf', closed >= 0.3 && closed < 0.75);
     this.show('eyesClosed', closed >= 0.75);
-    this.show('wearCollar', this.worn.neck === 'collar');
-    this.show('wearBow', this.worn.neck === 'bow');
-    this.show('wearHat', this.worn.head === 'hat');
+    this.dress();
     this.parts.get('dirtHead' as PartName)?.setVisible(this.dirt > 0).setAlpha(this.dirt);
+  }
+
+  /** Shows the worn items, drawn from a colour variant's own texture when it has one. */
+  private dress() {
+    const wear: [PartName, boolean][] = [
+      ['wearCollar' as PartName, this.wornBase.neck === 'collar'],
+      ['wearBow' as PartName, this.wornBase.neck === 'bow'],
+      ['wearHat' as PartName, this.wornBase.head === 'hat'],
+    ];
+    for (const [name, on] of wear) {
+      const part = this.parts.get(name);
+      if (!part) continue;
+      part.setVisible(on);
+      if (!on) continue;
+      const variant = this.wearTextures[name as 'wearHat'];
+      if (variant && part.texture.key !== variant) part.setTexture(variant);
+      else if (!variant && part.texture.key !== this.rigKey) part.setTexture(this.rigKey, name);
+    }
   }
 
   private pulse(time: number, start: number, length: number) {

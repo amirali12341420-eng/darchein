@@ -71,6 +71,7 @@
               <span id="bond">۰</span>
             </div>
             <button id="camera-button" class="round-chip camera-button" type="button" aria-label="عکس گرفتن"><img src="/assets/ui/icons/camera.png" alt=""></button>
+            <button id="wardrobe-button" class="round-chip" type="button" aria-label="کمد لباس" aria-controls="wardrobe" aria-expanded="false"><img src="/assets/ui/icons/beanie.png" alt=""></button>
           </div>
         </div>
 
@@ -88,9 +89,26 @@
           <button id="guess-button" class="shelf-item" type="button" disabled><img src="/assets/ui/icons/flower.png" alt="">گل یا پوچ</button>
           <button id="laser-button" class="shelf-item" type="button" disabled><img src="/assets/ui/icons/laser.png" alt="">لیزربازی</button>
           <button id="fish-button" class="shelf-item" type="button" disabled><img src="/assets/ui/icons/fish.png" alt="">ماهی‌گیری</button>
+          <button id="ttt-button" class="shelf-item" type="button" disabled><img src="/assets/ui/icons/paw.png" alt="">دوز</button>
           <button id="tease-button" class="shelf-item" type="button" disabled><img src="/assets/ui/icons/tease.png" alt="">اذیت کردن</button>
         </div>
       </div>
+
+      <section class="shelf wardrobe" id="wardrobe" aria-labelledby="wardrobe-title" hidden>
+        <div class="guess-head">
+          <h2 id="wardrobe-title">کمد لباس</h2>
+          <div class="wardrobe-tabs" role="tablist">
+            <button type="button" class="wardrobe-tab" data-slot="head" role="tab" aria-selected="true">سر</button>
+            <button type="button" class="wardrobe-tab" data-slot="neck" role="tab" aria-selected="false">گردن</button>
+          </div>
+        </div>
+        <div id="wardrobe-items" class="wardrobe-items"></div>
+        <div class="wardrobe-actions">
+          <button id="wardrobe-action" class="pet-button" type="button">بپوش</button>
+          <button id="wardrobe-close" class="guess-quit" type="button">بستن</button>
+        </div>
+        <p id="wardrobe-status" class="wardrobe-status" aria-live="polite"></p>
+      </section>
 
       <section class="food-tray shelf" id="food-shelf" aria-labelledby="food-title">
         <h2 id="food-title">بهش چی می‌دی؟</h2>
@@ -108,6 +126,19 @@
           <button class="pet-button guess-paw" type="button" data-paw="right" disabled>دست راست <span aria-hidden="true">▶</span></button>
         </div>
         <button id="guess-quit" class="guess-quit" type="button" disabled>بسه دیگه</button>
+      </section>
+
+      <section class="ttt-tray panel" aria-labelledby="ttt-title" hidden>
+        <div class="guess-head">
+          <h2 id="ttt-title">دوز با <span class="pet-name">دارچین</span></h2>
+          <p id="ttt-score" class="guess-score" aria-live="polite"></p>
+        </div>
+        <p id="ttt-status" class="guess-hint" aria-live="polite">نوبت توئه!</p>
+        <div id="ttt-board" class="ttt-board" role="grid" aria-label="صفحهٔ دوز"></div>
+        <div class="ttt-actions">
+          <button id="ttt-again" class="pet-button" type="button" hidden>یه دست دیگه</button>
+          <button id="ttt-quit" class="guess-quit" type="button">بسه دیگه</button>
+        </div>
       </section>
 
       <section class="mini-tray panel" aria-labelledby="mini-title" hidden>
@@ -158,6 +189,16 @@
         <p>دارچین داره بیدار می‌شه…</p>
       </div>
     </main>
+    <dialog id="chest" class="shop chest-card" aria-labelledby="chest-title">
+      <h2 id="chest-title">جایزهٔ امروز!</h2>
+      <button id="chest-box" class="chest-box" type="button" aria-label="باز کردن صندوقچه">
+        <img id="chest-closed" src="/assets/ui/icons/chest.png" alt="">
+        <img id="chest-open" src="/assets/ui/icons/chest-open.png" alt="" hidden>
+      </button>
+      <p id="chest-text" class="chest-text">بزن تا باز بشه!</p>
+      <div id="chest-week" class="chest-week" aria-label="روزهای پشت سر هم"></div>
+      <button id="chest-done" class="pet-button chest-done" type="button" hidden>مرسی!</button>
+    </dialog>
     <dialog id="profile" class="shop profile-card" aria-labelledby="profile-name">
       <div class="profile-hero">
         <span class="level-coin" id="profile-level">۱</span>
@@ -187,7 +228,7 @@
         <span class="bond coins"><span class="coin" aria-hidden="true"></span><span id="shop-coins">۱۰۰</span> سکه</span>
         <button type="button" class="shop-close" id="shop-close" aria-label="بستن فروشگاه">✕</button>
       </header>
-      <p class="shop-hint">با هر کار مراقبتی ۵ سکه می‌گیری و هر روز ۳۰ سکه جایزه داری.</p>
+      <p class="shop-hint">با هر کار مراقبتی ۵ سکه می‌گیری و هر روز یه صندوقچهٔ جایزه داری.</p>
       <div id="shop-list" class="shop-list"></div>
       <p id="shop-status" class="shop-status" role="status"></p>
     </dialog>
@@ -211,6 +252,19 @@
       <p class="shop-hint">هر کار ۱۰ سکه. هر روز که هر سه رو تموم کنی، یه روز به زنجیره‌ات اضافه می‌شه و جایزه‌اش بیشتر می‌شه.</p>
       <ul id="task-list" class="task-list"></ul>
       <div class="streak-row" id="streak-row" aria-label="زنجیرهٔ روزها"></div>
+      <section class="needle-game" aria-labelledby="needle-title">
+        <h3 id="needle-title"><img src="/assets/ui/icons/stopwatch.png" alt="" class="needle-icon">عقربهٔ طلایی</h3>
+        <p class="shop-hint">روزی یه بار: عقربه رو تو قسمت طلایی نگه دار. طلایی ۳۰، نقره‌ای ۱۵، بقیه ۵ سکه.</p>
+        <svg class="needle-dial" viewBox="-100 -100 200 200" aria-hidden="true">
+          <circle r="86" class="dial-face"></circle>
+          <path id="needle-silver" class="dial-silver" d=""></path>
+          <path id="needle-gold" class="dial-gold" d=""></path>
+          <g id="needle-hand"><line x1="0" y1="10" x2="0" y2="-74" class="dial-hand"></line></g>
+          <circle r="9" class="dial-cap"></circle>
+        </svg>
+        <button id="needle-button" class="pet-button needle-button" type="button">بچرخون!</button>
+        <p id="needle-result" class="needle-result" aria-live="polite"></p>
+      </section>
     </dialog>
     <dialog id="album" class="shop" aria-labelledby="album-title">
       <header class="shop-header">
