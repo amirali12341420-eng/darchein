@@ -202,7 +202,8 @@ export class KitchenScene extends Phaser.Scene {
     this.rug.setScale(250 / this.rug.width);
     this.cameras.main.setScroll(0, -roomTop);
     this.eveningLayers = [...this.addEvening('kitchen-night', 'kitchen-night-top')];
-    this.kitchenThings.push(this.kitchenBackground, ...this.addTop('kitchen-top'), ...this.eveningLayers, this.rug, ...this.addBowl(58, 754, 0), ...this.addBowl(114, 728, 1));
+    this.kitchenThings.push(this.kitchenBackground, ...this.addTop('kitchen-top'), ...this.eveningLayers, this.rug, ...this.addBowl(58, 754, 0));
+    // the green water bowl (frame 1) stood right where she sits and peeked out behind her like a second food bowl, so it is left out
     this.plant = this.add.image(36, 770, 'shop-props', 'plant').setOrigin(0.5, 1).setVisible(false);
     this.plant.setScale(250 / this.plant.height);
     this.bedroomNightTop = this.addTop('bedroom-night-top')[0];
