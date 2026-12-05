@@ -6,12 +6,13 @@ type Point = { x: number; y: number };
 
 /** Measured on the owner's shared 1024px art plate. */
 const ground: Point = { x: 512, y: 973.5 };
-const shoulder: Point = { x: 402, y: 446 };
+const shoulder: Point = { x: 392, y: 410 };
 const plateHeight = (1263 * 1024) / 1400;
 
 /** Measured on the separate arm art, which points left from a shoulder on the right. */
-const armJoints = { shoulder: { x: 1030, y: 420 }, elbow: { x: 720, y: 482 }, wrist: { x: 392, y: 428 }, palm: { x: 196, y: 474 } };
-const armScale = 0.56;
+const armJoints = { shoulder: { x: 900, y: 450 }, elbow: { x: 600, y: 585 }, wrist: { x: 300, y: 560 }, palm: { x: 175, y: 550 } };
+/** Arm plate pixels to body plate pixels: makes the arm as long as the one drawn in the base pose. */
+const armScale = 0.62;
 
 const length = (a: Point, b: Point) => Math.hypot(b.x - a.x, b.y - a.y);
 const angle = (a: Point, b: Point) => Math.atan2(b.y - a.y, b.x - a.x);
@@ -42,6 +43,8 @@ export class OwnerRig {
   readonly arm: ArmPose = { ...restingArm };
   joy = false;
   worried = false;
+  /** A short wide-eyed moment, for when the kitten does something unexpected. */
+  surprised = false;
 
   private readonly upper: Phaser.GameObjects.Image;
   private readonly fore: Phaser.GameObjects.Image;
@@ -64,13 +67,15 @@ export class OwnerRig {
     this.upper = image('upperArm', armJoints.shoulder, armScale);
     this.fore = image('forearm', armJoints.elbow, armScale);
     this.hand = image('hand', armJoints.wrist, armScale);
-    const faces = ['faceBlink', 'faceJoy', 'faceWorried'].filter((name): name is PartName => name in rig.frames).map((name) => {
+    const faces = ['faceBlink', 'faceJoy', 'faceWorried', 'faceSurprised'].filter((name): name is PartName => name in rig.frames).map((name) => {
       const face = image(name, ground);
       this.faces.set(name, face);
       return face;
     });
 
-    this.body = scene.add.container(0, 0, [image('torso', ground), ...faces, this.upper, this.hand, this.fore, image('hair', ground)]);
+    // hair that falls over the shoulder sits above the arm, when the drawing has any
+    const hair = 'hair' in rig.frames ? [image('hair' as PartName, ground)] : [];
+    this.body = scene.add.container(0, 0, [image('torso', ground), ...faces, this.upper, this.hand, this.fore, ...hair]);
     this.root = scene.add.container(0, 0, [this.body]).setScale(height / plateHeight);
     this.draw(0, true);
   }
@@ -105,8 +110,9 @@ export class OwnerRig {
 
     const blinking = !still && time > this.nextBlink;
     if (time > this.nextBlink + 130) this.nextBlink = time + 2800 + Math.random() * 3200;
-    this.faces.get('faceBlink')?.setVisible(blinking && !this.joy);
-    this.faces.get('faceJoy')?.setVisible(this.joy);
-    this.faces.get('faceWorried')?.setVisible(this.worried && !this.joy && !blinking);
+    this.faces.get('faceBlink')?.setVisible(blinking && !this.joy && !this.surprised);
+    this.faces.get('faceJoy')?.setVisible(this.joy && !this.surprised);
+    this.faces.get('faceWorried')?.setVisible(this.worried && !this.joy && !this.surprised && !blinking);
+    this.faces.get('faceSurprised')?.setVisible(this.surprised);
   }
 }

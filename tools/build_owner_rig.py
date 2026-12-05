@@ -12,30 +12,47 @@ SRC = ROOT / 'assets/characters/owner/layers-source'
 def plate(name): return key(next(SRC.glob(name + '.*')), warm=1.0)
 
 torso = plate('torso')
-# Hair that falls in front of the shoulder has to stay above the arm.
-dark = (torso[..., :3].max(axis=2) < 118).astype(np.uint8) * 255
-dark = np.asarray(Image.fromarray(dark).filter(ImageFilter.MaxFilter(5)).filter(ImageFilter.MinFilter(3)).filter(ImageFilter.GaussianBlur(1))) / 255
-HAIR = [(300, 150), (380, 250), (400, 300), (440, 345), (480, 330), (496, 380), (496, 500), (486, 560), (494, 600), (480, 650), (300, 650)]
-parts = {'torso': (torso, .72), 'hair': (cut(torso, dark * mask(HAIR, 2)), .72)}
+parts = {'torso': (torso, .72)}
+# Hair that falls over the shoulder sits above the arm, so the top of the arm disappears under it as she reaches.
+HAIR = [(318, 330), (440, 330), (452, 420), (446, 520), (318, 540)]
+if HAIR:
+    dark = (torso[..., :3].max(axis=2) < 118).astype(np.uint8) * 255
+    dark = np.asarray(Image.fromarray(dark).filter(ImageFilter.MaxFilter(5)).filter(ImageFilter.MinFilter(3)).filter(ImageFilter.GaussianBlur(1))) / 255
+    parts['hair'] = (cut(torso, dark * mask(HAIR, 2)), .72)
 
-FACE = [(345, 190), (400, 175), (470, 180), (500, 215), (505, 290), (470, 330), (440, 330), (385, 285), (362, 245)]
-for part, source in {'faceBlink': 'face-blink', 'faceJoy': 'face-joy', 'faceWorried': 'face-worried'}.items():
-    if list(SRC.glob(source + '.*')): parts[part] = (cut(plate(source), mask(FACE, 5)), .72)
+# Faces: every expression plate is the body plate with only the face changed, so the face patch is wherever any of
+# them differs from the body, inside the head, grown a little and feathered so its edge never shows.
+FACES = {'faceBlink': 'face-blink', 'faceJoy': 'face-joy', 'faceWorried': 'face-worried', 'faceSurprised': 'face-surprised'}
+HEAD = (300, 110, 640, 430)
+faces = {part: plate(source) for part, source in FACES.items() if list(SRC.glob(source + '.*'))}
+changed = np.zeros(torso.shape[:2], bool)
+for art in faces.values():
+    diff = np.abs(art[..., :3].astype(int) - torso[..., :3].astype(int)).sum(axis=2) > 60
+    changed |= diff
+box = np.zeros_like(changed); box[HEAD[1]:HEAD[3], HEAD[0]:HEAD[2]] = True
+face_m = Image.fromarray((changed & box).astype(np.uint8) * 255).filter(ImageFilter.MaxFilter(9)).filter(ImageFilter.MaxFilter(9))
+face_m = np.asarray(face_m.filter(ImageFilter.GaussianBlur(5))).astype(np.float32) / 255
+for part, art in faces.items():
+    parts[part] = (cut(art, face_m), .72)
 
 arm = plate('arm'); H, W = arm.shape[:2]; size = (W, H)
 def disc(x, y, r, feather=2):
     m = Image.new('L', size, 0); ImageDraw.Draw(m).ellipse([x - r, y - r, x + r, y + r], fill=255)
     return np.asarray(m.filter(ImageFilter.GaussianBlur(feather))).astype(np.float32) / 255
-ELBOW = (720, 482)
-hand_m = mask([(0, 300), (396, 300), (400, 394), (402, 440), (398, 462), (340, 470), (338, 600), (0, 600)], .8, size)
+# Joints measured on the arm plate: shoulder (900, 450), elbow (600, 585), wrist (300, 560), palm (175, 550).
+ELBOW = (600, 585)
+hand_m = mask([(0, 300), (300, 300), (306, 520), (308, 560), (304, 640), (0, 700)], .8, size)
 hand = cut(arm, hand_m)
-# a little wrist under the cuff so turning the hand never opens a gap
-cap = np.zeros_like(arm); cap[..., :3] = arm[430, 350, :3]; cap[..., 3] = (disc(392, 428, 31) * 255).astype(np.uint8)
+# a little wrist under the forearm so turning the hand never opens a gap
+cap = np.zeros_like(arm); cap[..., :3] = arm[565, 330, :3]; cap[..., 3] = (disc(302, 565, 34) * 255).astype(np.uint8)
 hand = blend(cap, hand, (hand[..., 3] / 255).astype(np.float32))
 sleeve = cut(arm, 1 - hand_m)
 left = mask([(0, 0), (ELBOW[0], 0), (ELBOW[0], H), (0, H)], 1, size)
-fore = cut(sleeve, np.maximum(left, disc(*ELBOW, 82)))
-upper = cut(sleeve, np.maximum(1 - left, disc(*ELBOW, 80)))
+fore = cut(sleeve, np.maximum(left, disc(*ELBOW, 62)))
+upper = cut(sleeve, np.maximum(1 - left, disc(*ELBOW, 60)))
+# The drawn shoulder is a big round cap; fade the upper arm out before it so the arm comes out from behind her hair.
+fade = np.clip((880 - np.arange(W, dtype=np.float32)) / 40, 0, 1)[None, :]
+upper = cut(upper, fade)
 for name, art in {'hand': hand, 'forearm': fore, 'upperArm': upper}.items(): parts[name] = (art, .42)
 
 pack(parts, ROOT / 'assets/characters/owner/owner-rig.webp', ROOT / 'src/game/owner-rig.json')

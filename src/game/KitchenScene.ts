@@ -572,6 +572,7 @@ export class KitchenScene extends Phaser.Scene {
     if (!reducedMotion) {
       // a swipe at her hand, then she pulls back
       this.showPlayFrame(playFrames.bat, spot.x + pawOffset.right + 10, false);
+      owner.surprised = true;
       void this.moveArm(owner.reach({ x: 360, y: 640 }, -10), 180);
       await this.wait(260);
       this.sitAt(spot);
@@ -579,6 +580,7 @@ export class KitchenScene extends Phaser.Scene {
       void this.moveArm(restingArm, 500);
       void this.lean(false);
       await this.wait(500);
+      owner.surprised = false;
     } else {
       Object.assign(owner.arm, restingArm);
     }
