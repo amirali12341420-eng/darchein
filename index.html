@@ -19,6 +19,7 @@
         <div class="title-row">
           <h1>خونهٔ <span class="pet-name">دارچین</span></h1>
           <button id="rename-button" class="rename-button" type="button" aria-label="عوض کردن اسم پت">✎</button>
+          <button id="sound-button" class="rename-button sound-button" type="button" aria-label="صدای بازی" aria-pressed="true">🔊</button>
         </div>
         <nav class="room-tabs" aria-label="اتاق‌ها">
           <button type="button" class="room-tab" data-room="kitchen" aria-pressed="true">آشپزخونه</button>
@@ -33,6 +34,14 @@
           <button id="badges-button" class="shop-button badges-button" type="button" disabled>
             <span class="medal" aria-hidden="true"></span>
             نشان‌ها
+          </button>
+          <button id="tasks-button" class="shop-button tasks-button" type="button">
+            <span aria-hidden="true">📋</span>
+            امروز
+          </button>
+          <button id="album-button" class="shop-button album-button" type="button">
+            <span aria-hidden="true">🖼</span>
+            آلبوم
           </button>
         </div>
       </header>
@@ -79,6 +88,8 @@
         </div>
 
         <p id="pet-line" class="pet-line" aria-live="polite" hidden></p>
+        <button id="camera-button" class="camera-button" type="button" aria-label="عکس گرفتن">📸</button>
+        <div id="camera-flash" class="camera-flash" aria-hidden="true"></div>
       </section>
       <p id="room-feedback" class="room-feedback" role="status" aria-atomic="true">آشپزخونه داره آماده می‌شه…</p>
 
@@ -103,7 +114,29 @@
           <span aria-hidden="true">🌸</span>
           گل یا پوچ
         </button>
+        <button id="laser-button" class="pet-button laser-button" type="button" disabled>
+          <span aria-hidden="true">🔴</span>
+          لیزربازی
+        </button>
+        <button id="fish-button" class="pet-button fish-button" type="button" disabled>
+          <span aria-hidden="true">🐟</span>
+          ماهی‌گیری
+        </button>
+        <button id="talk-button" class="pet-button talk-button" type="button" disabled>
+          <span aria-hidden="true">🎤</span>
+          باهاش حرف بزن
+        </button>
       </div>
+
+      <section class="mini-tray" aria-labelledby="mini-title" hidden>
+        <div class="guess-head">
+          <h2 id="mini-title">لیزربازی</h2>
+          <p id="mini-score" class="guess-score" aria-live="polite"></p>
+        </div>
+        <p id="mini-hint" class="guess-hint"></p>
+        <p id="mini-time" class="mini-time"></p>
+        <button id="mini-quit" class="guess-quit" type="button">بسه دیگه</button>
+      </section>
 
       <section class="guess-tray" aria-labelledby="guess-title" hidden>
         <div class="guess-head">
@@ -170,6 +203,36 @@
       <div id="badge-list" class="badge-grid"></div>
     </dialog>
     <div id="badge-toast" class="badge-toast" role="status" aria-live="polite" hidden></div>
+    <div id="task-toast" class="badge-toast task-toast" role="status" aria-live="polite" hidden></div>
+    <dialog id="tasks" class="shop" aria-labelledby="tasks-title">
+      <header class="shop-header">
+        <h2 id="tasks-title">کارهای امروز</h2>
+        <span class="bond coins" id="streak-count"></span>
+        <button type="button" class="shop-close" id="tasks-close" aria-label="بستن کارهای امروز">✕</button>
+      </header>
+      <p class="shop-hint">هر کار ۱۰ سکه. هر روز که هر سه رو تموم کنی، یه روز به زنجیره‌ات اضافه می‌شه و جایزه‌اش بیشتر می‌شه.</p>
+      <ul id="task-list" class="task-list"></ul>
+      <div class="streak-row" id="streak-row" aria-label="زنجیرهٔ روزها"></div>
+    </dialog>
+    <dialog id="album" class="shop" aria-labelledby="album-title">
+      <header class="shop-header">
+        <h2 id="album-title">آلبوم عکس</h2>
+        <span class="bond coins" id="album-count"></span>
+        <button type="button" class="shop-close" id="album-close" aria-label="بستن آلبوم">✕</button>
+      </header>
+      <p class="shop-hint">با دکمهٔ 📸 روی صحنه عکس بگیر. وقتی نشان تازه بگیری، خودش یه عکس یادگاری می‌گیره.</p>
+      <div id="album-grid" class="album-grid"></div>
+      <p id="album-empty" class="shop-status" hidden>هنوز عکسی نگرفتی.</p>
+    </dialog>
+    <dialog id="photo-view" class="shop photo-view" aria-label="عکس">
+      <img id="photo-image" alt="">
+      <p id="photo-caption" class="photo-caption"></p>
+      <div class="photo-actions">
+        <button type="button" id="photo-share" class="pet-button">ذخیره یا فرستادن</button>
+        <button type="button" id="photo-delete" class="photo-delete">پاک کردن</button>
+        <button type="button" id="photo-close" class="photo-delete">بستن</button>
+      </div>
+    </dialog>
     <dialog id="welcome" class="welcome" aria-labelledby="welcome-title">
       <form method="dialog" id="welcome-form">
         <img class="welcome-kitten" src="/assets/characters/kitten/kitten-idle.webp" alt="" width="160" height="175">

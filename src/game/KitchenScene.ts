@@ -28,6 +28,9 @@ const playToe = (300 - play.cell.width / 2) * 1.06;
 const guessKey = 'kitten-guess';
 /** Where the kitten sits for «گل یا پوچ», between her home and the owner so both paws are easy to reach. */
 const guessSpot = { x: 250, y: 800 };
+/** Floor areas the finger games use, kept clear of the owner on the right. */
+const laserArea = { left: 50, right: 340, top: 770, bottom: 830 };
+const fishArea = { left: 60, right: 330 };
 const ballRadius = 15;
 const floorY = 790;
 const ballRest = { x: 382, y: floorY - ballRadius };
@@ -85,6 +88,14 @@ export class KitchenScene extends Phaser.Scene {
   private still = false;
   /** True while the kitten holds out both fists and a tap on them counts as a guess. */
   private pawsOpen = false;
+  /** Which finger game is running: the laser dot or falling fish. */
+  private playing: 'laser' | 'fish' | null = null;
+  private gameEnd = 0;
+  private laserDot?: Phaser.GameObjects.Container;
+  private laserTarget = { x: 200, y: 790 };
+  private laserMovedAt = 0;
+  private fishGoal = 200;
+  private fishes: Phaser.GameObjects.Image[] = [];
   private room: Room = 'kitchen';
   private asleep = false;
   private kitchenThings: Phaser.GameObjects.GameObject[] = [];
@@ -134,6 +145,7 @@ export class KitchenScene extends Phaser.Scene {
     this.load.image('yarn-ball', feedingAssets.yarnBall);
     this.load.spritesheet(playKey, feedingAssets.kittenPlay, { frameWidth: play.cell.width, frameHeight: play.cell.height });
     this.load.spritesheet(guessKey, feedingAssets.kittenGuess, { frameWidth: guessArt.cell.width, frameHeight: guessArt.cell.height });
+    this.load.spritesheet('fish', feedingAssets.fish, { frameWidth: 192, frameHeight: 192 });
     // one overlay sheet per kitten sheet and wearable, laid out like the kitten sheet
     for (const [sheet, key, size] of [['walk', walkKey, { frameWidth: motionFrameSize, frameHeight: motionFrameSize }],
       ['motion', 'kitten-motion', { frameWidth: motionFrameSize, frameHeight: motionFrameSize }],
@@ -196,6 +208,10 @@ export class KitchenScene extends Phaser.Scene {
     this.anims.globalTimeScale = pace;
     this.anims.create({ key: walkKey, frames: this.anims.generateFrameNumbers(walkKey, { start: 0, end: walkFrameCount - 1 }), frameRate: 16, repeat: -1 });
     this.input.on(Phaser.Input.Events.POINTER_DOWN, (pointer: Phaser.Input.Pointer) => {
+      if (this.playing) {
+        this.steer(pointer);
+        return;
+      }
       if (this.pawsOpen) {
         const paw = this.pawAt(pointer.x, pointer.y);
         if (paw) this.eventsBridge.onPawTap(paw);
@@ -203,11 +219,25 @@ export class KitchenScene extends Phaser.Scene {
       }
       if (this.room === 'kitchen' && pointer.y > 690 && pointer.y < 890 && pointer.x < 420) this.eventsBridge.onFloorTap(pointer.x);
     });
+    this.input.on(Phaser.Input.Events.POINTER_MOVE, (pointer: Phaser.Input.Pointer) => {
+      if (this.playing && pointer.isDown) this.steer(pointer);
+    });
     this.eventsBridge.onReady();
   }
 
-  override update(time: number) {
+  override update(time: number, delta: number) {
     if (this.loadFailed) return;
+    if (this.playing === 'fish') this.runToFish(delta);
+    if (this.playing === 'laser' && this.laserDot) {
+      // left alone, the dot wanders; the jitter keeps it alive like a real pointer
+      if (time - this.laserMovedAt > 1400) {
+        this.laserTarget = { x: Phaser.Math.Between(laserArea.left, laserArea.right), y: Phaser.Math.Between(laserArea.top, laserArea.bottom) };
+        this.laserMovedAt = time;
+      }
+      const ease = Math.min(1, delta / 60);
+      this.laserDot.x += (this.laserTarget.x - this.laserDot.x) * ease + Math.sin(time / 37) * 0.6;
+      this.laserDot.y += (this.laserTarget.y - this.laserDot.y) * ease + Math.cos(time / 41) * 0.6;
+    }
     this.kittenRig.draw(time, this.still);
     this.owner.draw(time, this.still);
     this.syncWear();
@@ -674,6 +704,214 @@ export class KitchenScene extends Phaser.Scene {
     if (y < Math.min(left.y, right.y) - reach || y > Math.max(left.y, right.y) + reach) return undefined;
     if (x < left.x - reach || x > right.x + reach) return undefined;
     return x < (left.x + right.x) / 2 ? 'left' : 'right';
+  }
+
+  /** A finger on the floor moves the laser dot, or the kitten in the fish game. */
+  private steer(pointer: Phaser.Input.Pointer) {
+    if (this.playing === 'laser') {
+      this.laserTarget = { x: Phaser.Math.Clamp(pointer.x, laserArea.left, laserArea.right), y: Phaser.Math.Clamp(pointer.y, laserArea.top, laserArea.bottom) };
+      this.laserMovedAt = this.time.now;
+    } else if (this.playing === 'fish') {
+      this.fishGoal = Phaser.Math.Clamp(pointer.x, fishArea.left, fishArea.right);
+    }
+  }
+
+  /** Ears up and head tilted while she listens to the player's voice. */
+  listen(on: boolean) {
+    const kitten = this.kittenRig;
+    kitten.lookUp = on;
+    this.tweens.add({ targets: kitten.pose, tilt: on ? 9 : 0, headY: on ? -5 : 0, ears: 0, duration: 220, ease: 'Sine.easeOut' });
+  }
+
+  /** Her mouth follows the loudness of the voice she is repeating. */
+  mouthLevel(level: number) {
+    this.kittenRig.mouth = level > 0.12 ? 'open' : 'rest';
+  }
+
+  /** The time left in the running finger game, in whole seconds. */
+  secondsLeft() {
+    return this.playing ? Math.max(0, Math.ceil((this.gameEnd - this.time.now) / 1000)) : 0;
+  }
+
+  /** Ends the running finger game early. */
+  stopGame() {
+    this.gameEnd = Math.min(this.gameEnd, this.time.now);
+  }
+
+  /**
+   * Laser game: the dot goes where a finger drags it (or wanders on its own when left alone);
+   * the kitten stalks it, wiggles and pounces. Resolves with the number of catches.
+   */
+  async playLaser(seconds: number, reducedMotion: boolean, onCatch: (catches: number) => void): Promise<number> {
+    const kitten = this.kittenRig;
+    kitten.reset();
+    this.laserTarget = { x: 210, y: 800 };
+    this.laserMovedAt = this.time.now;
+    const glow = this.add.circle(0, 0, 15, 0xff2a2a, 0.28).setBlendMode(Phaser.BlendModes.ADD);
+    const dot = this.add.circle(0, 0, 6, 0xff3b3b).setStrokeStyle(2, 0xffd0d0, 0.9);
+    this.laserDot = this.add.container(this.laserTarget.x, this.laserTarget.y, [glow, dot]).setDepth(4);
+    this.tweens.add({ targets: glow, scale: 1.35, duration: 420, yoyo: true, repeat: -1 });
+    this.playing = 'laser';
+    this.gameEnd = this.time.now + seconds * 1000;
+    let catches = 0;
+
+    while (this.time.now < this.gameEnd) {
+      const target = this.laserTarget;
+      const from = kitten.root.visible ? kitten.root.x : this.kitten.x;
+      const toLeft = target.x < from;
+      const side = toLeft ? 1 : -1;
+      const pin = target.x + side * (playToe - 10);
+      if (Math.abs(from - pin) > 150) {
+        // trot part of the way, then look again: the dot may have moved
+        const step = Phaser.Math.Clamp(pin + side * 90, from - 170, from + 170);
+        await this.walkTo(step, floorY - 2);
+        continue;
+      }
+      if (kitten.root.visible) await this.standUp(!toLeft);
+      const startX = this.kitten.visible ? this.kitten.x : from;
+      this.showPlayFrame(playFrames.crouch, startX, toLeft);
+      await this.wait(reducedMotion ? 120 : 220);
+      if (!reducedMotion) {
+        for (let i = 0; i < 2; i++) {
+          this.showPlayFrame(playFrames.wiggle, startX, toLeft);
+          await this.wait(100);
+          this.showPlayFrame(playFrames.crouch, startX, toLeft);
+          await this.wait(100);
+        }
+      }
+      if (this.time.now >= this.gameEnd) break;
+      // pounce where the dot is now
+      const aim = this.laserTarget.x + side * (playToe - 10);
+      const land = Phaser.Math.Clamp(aim, laserArea.left + 40, laserArea.right + 30);
+      this.showPlayFrame(playFrames.leap, startX, toLeft);
+      const hop = { t: 0 };
+      await new Promise<void>((resolve) => {
+        this.tweens.add({
+          targets: hop, t: 1, duration: 300, ease: 'Sine.easeInOut',
+          onUpdate: () => {
+            const x = startX + (land - startX) * hop.t;
+            this.kitten.setPosition(x, floorY - 2 - Math.sin(hop.t * Math.PI) * 44);
+            this.kittenShadow.setPosition(x, floorY - 9).setScale(1 - Math.sin(hop.t * Math.PI) * 0.3);
+          },
+          onComplete: () => resolve(),
+        });
+      });
+      this.kittenShadow.setScale(1);
+      this.showPlayFrame(playFrames.pin, land, toLeft);
+      const paw = land - side * (playToe - 10);
+      if (Math.abs(this.laserTarget.x - paw) < 48) {
+        catches += 1;
+        onCatch(catches);
+        this.owner.joy = true;
+        this.showHeart({ x: paw, y: floorY - 120 });
+        // the dot slips out from under her paw
+        const away = paw + (paw < 240 ? 1 : -1) * Phaser.Math.Between(120, 200);
+        this.laserTarget = { x: Phaser.Math.Clamp(away, laserArea.left, laserArea.right), y: Phaser.Math.Between(laserArea.top, laserArea.bottom) };
+        this.laserMovedAt = this.time.now;
+        await this.wait(420);
+        this.owner.joy = false;
+      } else {
+        await this.wait(260);
+      }
+    }
+
+    this.playing = null;
+    this.laserDot?.destroy();
+    this.laserDot = undefined;
+    this.owner.joy = false;
+    kitten.reset();
+    await this.goHome(reducedMotion);
+    return catches;
+  }
+
+  /**
+   * Fish game: fish drop from above and the kitten runs under them, following the finger.
+   * Gold fish count three. Resolves with the score.
+   */
+  async playFish(seconds: number, reducedMotion: boolean, onScore: (score: number, gold: boolean) => void): Promise<number> {
+    const kitten = this.kittenRig;
+    kitten.reset();
+    const startX = kitten.root.visible ? kitten.root.x + pawOffset.right : this.kitten.x;
+    if (kitten.root.visible) await this.standUp(true);
+    this.kitten.stop().setVisible(true).setTexture(walkKey, 0).setOrigin(0.5, 1).setScale(kittenMotionScale).setPosition(startX, floorY - 2);
+    this.fishGoal = startX;
+    this.playing = 'fish';
+    this.gameEnd = this.time.now + seconds * 1000;
+    let score = 0;
+
+    const drop = () => {
+      if (this.playing !== 'fish' || this.time.now >= this.gameEnd - 600) return;
+      const gold = Math.random() < 0.16;
+      const fish = this.add.image(Phaser.Math.Between(fishArea.left, fishArea.right), -30, 'fish', gold ? 1 : 0)
+        .setDisplaySize(52, 52).setDepth(3).setFlipX(Math.random() < 0.5);
+      fish.setData('gold', gold);
+      this.fishes.push(fish);
+      const fall = reducedMotion ? 2600 : Phaser.Math.Between(1700, 2300) - Math.min(500, score * 12);
+      this.tweens.add({ targets: fish, angle: Phaser.Math.Between(-25, 25), duration: fall / 2, yoyo: true });
+      this.tweens.add({
+        targets: fish, y: floorY - 18, duration: fall, ease: 'Quad.easeIn',
+        onUpdate: () => {
+          if (fish.getData('done') || fish.y < floorY - 120 || fish.y > floorY - 70) return;
+          if (Math.abs(fish.x - this.kitten.x) < 60) {
+            fish.setData('done', true);
+            this.tweens.killTweensOf(fish);
+            score += gold ? 3 : 1;
+            onScore(score, gold);
+            this.popScore(fish.x, fish.y, gold ? 3 : 1);
+            this.tweens.add({ targets: fish, x: this.kitten.x, y: floorY - 60, scale: 0.01, alpha: 0, duration: 160, onComplete: () => fish.destroy() });
+            this.tweens.add({ targets: this.kitten, y: floorY - 16, duration: 90, yoyo: true });
+          }
+        },
+        onComplete: () => {
+          if (fish.getData('done')) return;
+          fish.setData('done', true);
+          this.tweens.add({ targets: fish, y: floorY - 30, alpha: 0, angle: 90, duration: 420, onComplete: () => fish.destroy() });
+        },
+      });
+    };
+    const spawner = this.time.addEvent({ delay: reducedMotion ? 1300 : 950, loop: true, callback: drop });
+    drop();
+
+    await new Promise<void>((resolve) => {
+      const tick = this.time.addEvent({
+        delay: 50, loop: true,
+        callback: () => {
+          if (this.time.now >= this.gameEnd) {
+            tick.remove();
+            resolve();
+          }
+        },
+      });
+    });
+    spawner.remove();
+    this.playing = null;
+    this.kitten.stop();
+    for (const fish of this.fishes) if (fish.active) fish.destroy();
+    this.fishes = [];
+    await this.wait(200);
+    await this.goHome(reducedMotion);
+    return score;
+  }
+
+  /** Runs the kitten toward the finger in the fish game. */
+  private runToFish(delta: number) {
+    const dx = this.fishGoal - this.kitten.x;
+    if (Math.abs(dx) < 4) {
+      if (this.kitten.anims.isPlaying) this.kitten.stop().setTexture(walkKey, 0);
+      return;
+    }
+    const step = Math.sign(dx) * Math.min(Math.abs(dx), delta * 0.36);
+    this.kitten.setFlipX(dx < 0).setX(this.kitten.x + step);
+    if (!this.kitten.anims.isPlaying) this.kitten.play(walkKey);
+    this.kittenShadow.setPosition(this.kitten.x, floorY - 9);
+  }
+
+  private popScore(x: number, y: number, points: number) {
+    const text = this.add.text(x, y - 10, `+${points.toLocaleString('fa-IR')}`, {
+      fontFamily: 'Vazirmatn, sans-serif', fontSize: points > 1 ? '34px' : '28px', fontStyle: 'bold',
+      color: points > 1 ? '#f6c94c' : '#fff8e9', stroke: '#5a3b22', strokeThickness: 5,
+    }).setOrigin(0.5).setDepth(6);
+    this.tweens.add({ targets: text, y: y - 70, alpha: 0, duration: 700, ease: 'Sine.easeOut', onComplete: () => text.destroy() });
   }
 
   private angerMark(at: { x: number; y: number }) {

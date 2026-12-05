@@ -10,6 +10,11 @@ import { cleanName, defaultName, loadProfile, nameLimit, nameSuggestions, savePr
 import { badges as badgeList, checkBadges, count, type Badge, type Stat } from './game/achievements';
 import { buy, catalog, claimDailyBonus, earnCoins, inUse, use, type CoinAction } from './game/shop';
 import { canPlay, coinsPerHit, finishGame, guess, nextRound, rounds, startGame, type GuessGame, type Paw } from './game/guess';
+import { dailyView, recordDaily, streakCap, streakStep, type DailyAction } from './game/daily';
+import { canPlayGame, finishGame as finishMiniGame, games, type GameName } from './game/minigames';
+import { maxSeconds as voiceSeconds, playAsKitten, startRecording, type Recording } from './game/voice';
+import { addPhoto, albumLimit, deletePhoto, framePhoto, listPhotos, type Photo } from './game/album';
+import { chime, chomp, click, coin, meow, miss as missSound, pauseSound, purr, setSound, shutter, soundOn, splash, unlockSound } from './game/sound';
 import './style.css';
 
 const gameRoom = document.querySelector<HTMLElement>('.game-room')!;
@@ -41,6 +46,9 @@ const coinCount = document.querySelector<HTMLElement>('#coins')!;
 const coinGain = document.querySelector<HTMLElement>('#coin-gain')!;
 const wandButton = document.querySelector<HTMLButtonElement>('#wand-button')!;
 const guessButton = document.querySelector<HTMLButtonElement>('#guess-button')!;
+const laserButton = document.querySelector<HTMLButtonElement>('#laser-button')!;
+const fishButton = document.querySelector<HTMLButtonElement>('#fish-button')!;
+const talkButton = document.querySelector<HTMLButtonElement>('#talk-button')!;
 const guessTray = document.querySelector<HTMLElement>('.guess-tray')!;
 const guessScore = document.querySelector<HTMLElement>('#guess-score')!;
 const guessPaws = [...document.querySelectorAll<HTMLButtonElement>('.guess-paw')];
@@ -72,8 +80,13 @@ function say(text: string) {
 /** The kitten's own words, as a subtitle under the scene. */
 let lineTimer = 0;
 let lastSpoken = Date.now();
+/** Which way the kitten meows a line: cross for tease lines, sad when unwell, asking for idle wants. */
+const angryLines = new Set<string>([...Object.values(lines.tease).flat(), ...lines.pet.sulking]);
+const sadLines = new Set<string>([...lines.health.feverish, ...lines.health.weak, ...lines.idle.sick, ...lines.pet.sick, ...lines.ball.exhausted]);
+const askLines = new Set<string>([...lines.idle.hungry, ...lines.idle.tired, ...lines.idle.dirty, ...lines.idle.bored]);
 function speak(text: string) {
   if (!text) return;
+  meow(angryLines.has(text) ? 'angry' : sadLines.has(text) ? 'sad' : askLines.has(text) ? 'ask' : 'happy');
   window.clearTimeout(lineTimer);
   const name = document.createElement('b');
   name.textContent = `${petName}: `;
@@ -171,7 +184,7 @@ async function play(button: HTMLButtonElement, start: string, end: string, anima
 }
 
 function controls() {
-  return [petButton, ballButton, wandButton, guessButton, teaseButton, sleepButton, bathButton, thermometerButton, medicineButton, shopButton, badgesButton, ...roomTabs, ...foodButtons];
+  return [petButton, ballButton, wandButton, guessButton, laserButton, fishButton, talkButton, teaseButton, sleepButton, bathButton, thermometerButton, medicineButton, shopButton, badgesButton, ...roomTabs, ...foodButtons];
 }
 
 async function giveFood(food: Food, button: HTMLButtonElement) {
@@ -193,6 +206,10 @@ async function giveFood(food: Food, button: HTMLButtonElement) {
   savePet(state);
   await play(button, `دارچین داره ${food.label} رو بو می‌کشه…`, result.message,
     () => kitchen.feed(food, result.kind === 'eaten', reduceMotion.matches), foodLine);
+  if (result.kind === 'eaten') {
+    window.setTimeout(() => chomp(4), reduceMotion.matches ? 300 : 1500);
+    daily('feed');
+  }
 }
 
 petButton.addEventListener('click', () => {
@@ -202,6 +219,10 @@ petButton.addEventListener('click', () => {
   savePet(state);
   const line = result.sulking ? pick(lines.pet.sulking) : isSick(state) ? pick(lines.pet.sick)
     : pick(state.bond < 10 ? lines.pet.lowBond : state.bond < 30 ? lines.pet.midBond : lines.pet.highBond);
+  if (!result.sulking) {
+    window.setTimeout(() => purr(2.4), reduceMotion.matches ? 200 : 1700);
+    daily('pet');
+  }
   void play(petButton, 'دارچین داره میاد پیشت…', result.message, () => kitchen.pet(reduceMotion.matches), line);
 });
 
@@ -222,6 +243,9 @@ function progress(next: typeof state, stat?: Stat) {
   if (result.unlocked.length > 0) {
     showBadgeToasts(result.unlocked);
     showCoinGain(result.unlocked.length * 10);
+    // a keepsake photo for every new badge, taken once the moment is on screen
+    const title = result.unlocked[0]?.title ?? '';
+    window.setTimeout(() => void takePhoto(`نشان «${title}»`, true), 1200);
   }
   return result.state;
 }
@@ -248,6 +272,7 @@ function nextToast() {
   }
   badgeToast.replaceChildren(badgeIcon(badge), `نشان تازه: ${badge.title} · ۱۰ سکه`);
   badgeToast.hidden = false;
+  chime();
   badgeToast.style.animation = 'none';
   void badgeToast.offsetWidth;
   badgeToast.style.animation = '';
@@ -294,6 +319,7 @@ function reward(next: typeof state, action: CoinAction) {
 }
 
 function showCoinGain(amount: number) {
+  coin();
   coinGain.textContent = `+${numberFormat.format(amount)}`;
   coinGain.classList.remove('show');
   void coinGain.offsetWidth;
@@ -305,6 +331,7 @@ function throwBall(target?: number, wand = false) {
   if (!ready || busy || room !== 'kitchen') return;
   const result = playBall(state);
   state = result.kind === 'played' ? progress(reward(result.state, wand ? 'wand' : 'ball'), wand ? 'wand' : 'ball') : result.state;
+  if (result.kind === 'played' && !wand) daily('ball');
   savePet(state);
   if (result.kind === 'tired') {
     void play(ballButton, 'دارچین خمیازه می‌کشه…', result.message, () => kitchen.yawn(reduceMotion.matches), pick(lines.ball.exhausted));
@@ -385,7 +412,10 @@ async function pickPaw(paw: Paw) {
   guessGame = result.game;
   state = result.state;
   savePet(state);
-  if (result.hit) showCoinGain(coinsPerHit);
+  if (result.hit) {
+    showCoinGain(coinsPerHit);
+    daily('guessHit');
+  } else missSound();
   renderGuess();
   renderPet();
   speak(pick(result.hit ? lines.guess.hit : lines.guess.miss));
@@ -523,6 +553,7 @@ sleepButton.addEventListener('click', () => {
     const result = putToSleep(state);
     state = progress(result.state, 'slept');
     savePet(state);
+    daily('sleep');
     void play(sleepButton, 'دارچین داره می‌ره تو تختش…', result.message, () => kitchen.sleep(reduceMotion.matches), sleepLine);
   }
 });
@@ -565,7 +596,10 @@ bathButton.addEventListener('click', () => {
   const bathLine = pick(before.clean < 30 ? lines.bath.filthy : before.clean >= 70 ? lines.bath.alreadyClean : lines.bath.normal);
   const result = bathe(state);
   state = progress(reward(result.state, 'bath'), 'bathed');
+  daily('bath');
   savePet(state);
+  window.setTimeout(() => splash(), reduceMotion.matches ? 100 : 1800);
+  window.setTimeout(() => splash(), reduceMotion.matches ? 300 : 4200);
   void play(bathButton, 'دارچین داره می‌ره تو لگن…', result.message, () => kitchen.bath(reduceMotion.matches), pick(lines.bath.towel), bathLine);
 });
 
@@ -711,3 +745,316 @@ new ResizeObserver(() => game.scale.refresh()).observe(gameRoom);
 // Lets a browser test step the animation frame by frame.
 if (import.meta.env.DEV) Object.assign(window, { game });
 if (import.meta.hot) import.meta.hot.dispose(() => game.destroy(true));
+
+// Sound: iPhone only plays audio after a tap, buttons give a soft click, and the speaker button turns it all off.
+const soundButton = document.querySelector<HTMLButtonElement>('#sound-button')!;
+function showSoundButton() {
+  soundButton.textContent = soundOn() ? '🔊' : '🔇';
+  soundButton.setAttribute('aria-pressed', String(soundOn()));
+}
+showSoundButton();
+document.addEventListener('pointerdown', () => unlockSound(), { capture: true });
+document.addEventListener('click', (event) => {
+  const target = event.target instanceof Element ? event.target.closest('button') : null;
+  if (target && target !== soundButton && !target.disabled && !target.hasAttribute('aria-disabled')) click();
+}, { capture: true });
+soundButton.addEventListener('click', () => {
+  unlockSound();
+  setSound(!soundOn());
+  showSoundButton();
+});
+document.addEventListener('visibilitychange', () => pauseSound(document.hidden));
+
+// Photo album: the camera button frames the scene and keeps it on this device.
+const cameraButton = document.querySelector<HTMLButtonElement>('#camera-button')!;
+const cameraFlash = document.querySelector<HTMLElement>('#camera-flash')!;
+const albumButton = document.querySelector<HTMLButtonElement>('#album-button')!;
+const albumDialog = document.querySelector<HTMLDialogElement>('#album')!;
+const albumGrid = document.querySelector<HTMLElement>('#album-grid')!;
+const albumCount = document.querySelector<HTMLElement>('#album-count')!;
+const albumEmpty = document.querySelector<HTMLElement>('#album-empty')!;
+const photoView = document.querySelector<HTMLDialogElement>('#photo-view')!;
+const photoImage = document.querySelector<HTMLImageElement>('#photo-image')!;
+const photoCaption = document.querySelector<HTMLElement>('#photo-caption')!;
+const photoShare = document.querySelector<HTMLButtonElement>('#photo-share')!;
+const photoDelete = document.querySelector<HTMLButtonElement>('#photo-delete')!;
+let photoUrls: string[] = [];
+let shownPhoto: Photo | null = null;
+
+async function takePhoto(caption = '', automatic = false) {
+  const scene = document.querySelector<HTMLCanvasElement>('#room-view canvas');
+  if (!ready || !scene) return;
+  try {
+    const image = await framePhoto(scene, petName, caption.replaceAll(defaultName, petName));
+    const saved = await addPhoto(image, caption.replaceAll(defaultName, petName));
+    if (!saved) {
+      if (!automatic) say(`آلبوم پره (${numberFormat.format(albumLimit)} عکس). چندتا رو پاک کن تا جا باز بشه.`);
+      return;
+    }
+    shutter();
+    cameraFlash.classList.remove('show');
+    void cameraFlash.offsetWidth;
+    cameraFlash.classList.add('show');
+    if (!automatic && !busy) say('عکس توی آلبوم ذخیره شد.');
+    daily('photo');
+  } catch {
+    if (!automatic) say('عکس ذخیره نشد. دوباره امتحان کن.');
+  }
+}
+cameraButton.addEventListener('click', () => void takePhoto());
+
+
+async function renderAlbum() {
+  for (const url of photoUrls) URL.revokeObjectURL(url);
+  photoUrls = [];
+  const photos = await listPhotos().catch(() => [] as Photo[]);
+  albumGrid.replaceChildren(...photos.map((photo) => {
+    const url = URL.createObjectURL(photo.image);
+    photoUrls.push(url);
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.setAttribute('aria-label', photo.caption || 'عکس');
+    const img = document.createElement('img');
+    img.src = url;
+    img.alt = '';
+    button.append(img);
+    button.addEventListener('click', () => openPhoto(photo, url));
+    return button;
+  }));
+  albumCount.textContent = `${numberFormat.format(photos.length)} عکس`;
+  albumEmpty.hidden = photos.length > 0;
+}
+
+function openPhoto(photo: Photo, url: string) {
+  shownPhoto = photo;
+  photoImage.src = url;
+  photoCaption.textContent = photo.caption;
+  photoDelete.textContent = 'پاک کردن';
+  delete photoDelete.dataset.confirm;
+  photoView.showModal();
+}
+
+albumButton.addEventListener('click', () => {
+  void renderAlbum();
+  albumDialog.showModal();
+});
+document.querySelector<HTMLButtonElement>('#album-close')!.addEventListener('click', () => albumDialog.close());
+albumDialog.addEventListener('click', (event) => { if (event.target === albumDialog) albumDialog.close(); });
+document.querySelector<HTMLButtonElement>('#photo-close')!.addEventListener('click', () => photoView.close());
+photoView.addEventListener('click', (event) => { if (event.target === photoView) photoView.close(); });
+
+photoShare.addEventListener('click', async () => {
+  if (!shownPhoto) return;
+  const file = new File([shownPhoto.image], `darchein-${shownPhoto.id}.jpg`, { type: 'image/jpeg' });
+  try {
+    if (navigator.canShare?.({ files: [file] })) {
+      await navigator.share({ files: [file], title: petName });
+      return;
+    }
+  } catch {
+    return;
+  }
+  // no share sheet: download it (on iPhone this opens the photo, where a long press saves it)
+  const link = document.createElement('a');
+  link.href = photoImage.src;
+  link.download = file.name;
+  link.click();
+});
+
+// Deleting needs a second tap, so a photo is never lost by accident.
+photoDelete.addEventListener('click', async () => {
+  if (!shownPhoto) return;
+  if (!photoDelete.dataset.confirm) {
+    photoDelete.dataset.confirm = 'yes';
+    photoDelete.textContent = 'مطمئنی؟ پاکش کن';
+    return;
+  }
+  await deletePhoto(shownPhoto.id).catch(() => undefined);
+  photoView.close();
+  void renderAlbum();
+});
+
+// Daily tasks: counted as things happen, paid at once, with a small note at the top of the screen.
+const taskToast = document.querySelector<HTMLElement>('#task-toast')!;
+const tasksDialog = document.querySelector<HTMLDialogElement>('#tasks')!;
+const taskList = document.querySelector<HTMLElement>('#task-list')!;
+const streakRow = document.querySelector<HTMLElement>('#streak-row')!;
+const streakCount = document.querySelector<HTMLElement>('#streak-count')!;
+const noteQueue: string[] = [];
+function showNote(text: string) {
+  noteQueue.push(text);
+  if (taskToast.hidden) nextNote();
+}
+function nextNote() {
+  const text = noteQueue.shift();
+  if (!text) {
+    taskToast.hidden = true;
+    return;
+  }
+  taskToast.textContent = text;
+  taskToast.hidden = false;
+  taskToast.style.animation = 'none';
+  void taskToast.offsetWidth;
+  taskToast.style.animation = '';
+  window.setTimeout(nextNote, 2600);
+}
+
+function daily(action: DailyAction, by = 1) {
+  const result = recordDaily(action, by);
+  if (result.coins <= 0) return;
+  state = { ...state, coins: state.coins + result.coins };
+  savePet(state);
+  showCoinGain(result.coins);
+  chime();
+  for (const task of result.finished) showNote(`✅ ${task.label} · ${numberFormat.format(10)} سکه`);
+  if (result.streak) showNote(`🔥 زنجیرهٔ ${numberFormat.format(result.streak.days)} روزه! ${numberFormat.format(result.streak.bonus)} سکه جایزه`);
+  renderPet();
+}
+
+function renderTasks() {
+  const view = dailyView();
+  taskList.replaceChildren(...view.tasks.map(({ task, value, done }) => {
+    const li = document.createElement('li');
+    if (done) li.dataset.done = 'true';
+    const check = document.createElement('span');
+    check.className = 'task-check';
+    check.textContent = done ? '✅' : '⬜';
+    const label = document.createElement('span');
+    label.className = 'task-label';
+    label.textContent = task.label;
+    const amount = document.createElement('span');
+    amount.className = 'task-count';
+    amount.textContent = `${numberFormat.format(value)} از ${numberFormat.format(task.goal)}`;
+    li.append(check, label, amount);
+    return li;
+  }));
+  streakCount.textContent = `🔥 ${numberFormat.format(view.streak)} روز`;
+  // the week of the streak: days already earned are gold, each with the bonus it pays
+  const inWeek = view.streak === 0 ? 0 : ((view.streak - 1) % streakCap) + 1;
+  streakRow.replaceChildren(...Array.from({ length: streakCap }, (_, i) => {
+    const day = document.createElement('span');
+    day.className = 'streak-day';
+    if (i < inWeek) day.dataset.done = 'true';
+    const n = document.createElement('b');
+    n.textContent = numberFormat.format(i + 1);
+    day.append(n, `${numberFormat.format((i + 1) * streakStep)}`);
+    return day;
+  }));
+}
+
+document.querySelector<HTMLButtonElement>('#tasks-button')!.addEventListener('click', () => {
+  renderTasks();
+  tasksDialog.showModal();
+});
+document.querySelector<HTMLButtonElement>('#tasks-close')!.addEventListener('click', () => tasksDialog.close());
+tasksDialog.addEventListener('click', (event) => { if (event.target === tasksDialog) tasksDialog.close(); });
+
+// Finger games: the laser dot and falling fish. Both lock the other controls and show a small panel with the score and time.
+const miniTray = document.querySelector<HTMLElement>('.mini-tray')!;
+const miniTitle = document.querySelector<HTMLElement>('#mini-title')!;
+const miniScore = document.querySelector<HTMLElement>('#mini-score')!;
+const miniHint = document.querySelector<HTMLElement>('#mini-hint')!;
+const miniTime = document.querySelector<HTMLElement>('#mini-time')!;
+const miniQuit = document.querySelector<HTMLButtonElement>('#mini-quit')!;
+const gameText = {
+  laser: { title: 'لیزربازی', hint: 'انگشتت رو روی زمین بکش؛ نقطهٔ قرمز دنبال انگشتت میاد و دارچین شکارش می‌کنه.', score: (n: number) => `${numberFormat.format(n)} شکار`, start: 'نقطهٔ قرمز رو ببین!' },
+  fish: { title: 'ماهی‌گیری', hint: 'انگشتت رو چپ و راست بکش تا دارچین زیر ماهی‌ها بدوه. ماهی طلایی ۳ امتیاز داره.', score: (n: number) => `${numberFormat.format(n)} امتیاز`, start: 'ماهی‌ها دارن میان!' },
+} as const;
+
+async function playFingerGame(game: GameName, button: HTMLButtonElement) {
+  if (!ready || busy || room !== 'kitchen') return;
+  const check = canPlayGame(state);
+  state = check.state;
+  if (!check.ok) {
+    renderPet();
+    say(check.message);
+    return;
+  }
+  const text = gameText[game];
+  busy = true;
+  gameRoom.dataset.busy = 'true';
+  gameRoom.dataset.game = game;
+  for (const control of controls()) control.setAttribute('aria-disabled', 'true');
+  miniTitle.textContent = text.title;
+  miniHint.textContent = text.hint;
+  miniScore.textContent = text.score(0);
+  miniTray.hidden = false;
+  say(text.start);
+  const timer = window.setInterval(() => { miniTime.textContent = `${numberFormat.format(kitchen.secondsLeft())} ثانیه`; }, 200);
+  miniTime.textContent = `${numberFormat.format(games[game].seconds)} ثانیه`;
+  let score = 0;
+  try {
+    score = game === 'laser'
+      ? await kitchen.playLaser(games.laser.seconds, reduceMotion.matches, (n) => { miniScore.textContent = text.score(n); chime(); })
+      : await kitchen.playFish(games.fish.seconds, reduceMotion.matches, (n, gold) => { miniScore.textContent = text.score(n); chomp(1); if (gold) chime(); });
+  } finally {
+    window.clearInterval(timer);
+    const result = finishMiniGame(state, game, score);
+    state = progress(result.state);
+    savePet(state);
+    if (result.coins > 0) showCoinGain(result.coins);
+    if (game === 'laser') daily('laser'); else if (score > 0) daily('fish', score);
+    miniTray.hidden = true;
+    delete gameRoom.dataset.game;
+    busy = false;
+    delete gameRoom.dataset.busy;
+    for (const control of controls()) control.removeAttribute('aria-disabled');
+    renderPet();
+    say(`${text.title} تموم شد: ${text.score(score)}، ${numberFormat.format(result.coins)} سکه${result.bond ? ' و یه صمیمیت' : ''}.`);
+  }
+  void button;
+}
+laserButton.addEventListener('click', () => void playFingerGame('laser', laserButton));
+fishButton.addEventListener('click', () => void playFingerGame('fish', fishButton));
+miniQuit.addEventListener('click', () => kitchen.stopGame());
+
+// Talk to her: the first tap listens (up to four seconds, or until a second tap), then she repeats it in a kitten voice.
+let recording: Recording | null = null;
+let finishListening: (() => void) | null = null;
+talkButton.addEventListener('click', async () => {
+  if (finishListening) {
+    finishListening();
+    return;
+  }
+  if (!ready || busy || room !== 'kitchen') return;
+  busy = true;
+  gameRoom.dataset.busy = 'true';
+  for (const control of controls()) if (control !== talkButton) control.setAttribute('aria-disabled', 'true');
+  talkButton.classList.add('control-selected');
+  try {
+    kitchen.listen(true);
+    say('دارچین داره گوش می‌ده… حرف بزن! (دوباره بزن تا تموم شه)');
+    try {
+      recording = await startRecording(() => undefined);
+    } catch {
+      say('میکروفون در دسترس نیست. اجازهٔ میکروفون رو به مرورگر بده و دوباره امتحان کن.');
+      return;
+    }
+    const rec = recording;
+    const words = await new Promise<AudioBuffer | null>((resolve) => {
+      finishListening = () => void rec.stop().then(resolve);
+      window.setTimeout(() => finishListening?.(), voiceSeconds * 1000 + 100);
+    });
+    finishListening = null;
+    kitchen.listen(false);
+    if (!words) {
+      say('چیزی نشنیدم! یه کم بلندتر حرف بزن.');
+      meow('ask');
+      return;
+    }
+    say('دارچین داره تکرارش می‌کنه…');
+    await playAsKitten(words, (level) => kitchen.mouthLevel(level));
+    kitchen.mouthLevel(0);
+    daily('talk');
+    say('دارچین حرفت رو تکرار کرد!');
+  } finally {
+    finishListening = null;
+    recording = null;
+    kitchen.listen(false);
+    talkButton.classList.remove('control-selected');
+    busy = false;
+    delete gameRoom.dataset.busy;
+    for (const control of controls()) control.removeAttribute('aria-disabled');
+    renderPet();
+  }
+});

@@ -10,6 +10,7 @@ import kitchen from '../../assets/environment/kitchen/kitchen-background.webp';
 import kittenWalk from '../../assets/characters/kitten/kitten-walk.webp';
 import kittenPlay from '../../assets/characters/kitten/kitten-play.webp';
 import kittenGuess from '../../assets/characters/kitten/kitten-guess.webp';
+import fish from '../../assets/objects/fish.webp';
 import kittenMotion from '../../assets/characters/kitten/kitten-feeding-motion.webp';
 import kittenRig from '../../assets/characters/kitten/kitten-rig.webp';
 import ownerRig from '../../assets/characters/owner/owner-rig.webp';
@@ -23,4 +24,4 @@ export const wearSheets = Object.fromEntries(Object.entries(
   import.meta.glob<string>('../../assets/characters/kitten/wear/*.webp', { eager: true, query: '?url', import: 'default' }),
 ).map(([path, url]) => [path.split('/').pop()!.replace('.webp', ''), url])) as Record<string, string>;
 
-export const feedingAssets = { kitchen, shopProps, yarnBallBlue, healthProps, bathroom, bathProps, bedroomDay, bedroomNight, bedroomProps, kittenRig, kittenWalk, kittenPlay, kittenGuess, kittenMotion, ownerRig, lowHand, bowls, treats, yarnBall };
+export const feedingAssets = { kitchen, shopProps, yarnBallBlue, healthProps, bathroom, bathProps, bedroomDay, bedroomNight, bedroomProps, kittenRig, kittenWalk, kittenPlay, kittenGuess, fish, kittenMotion, ownerRig, lowHand, bowls, treats, yarnBall };
