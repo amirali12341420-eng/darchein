@@ -557,6 +557,7 @@ h2 { font-size: 1rem; line-height: 1.4; font-weight: 800; }
 .album-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0.4rem; overflow-y: auto; }
 .album-grid button { padding: 0; border: 0; border-radius: 0.5rem; overflow: hidden; background: #efe8d6; aspect-ratio: 4 / 5; cursor: pointer; }
 .album-grid img { inline-size: 100%; block-size: 100%; object-fit: cover; display: block; }
+#growth-compare { min-block-size: 2.75rem; margin-block-end: 0.6rem; }
 .photo-view { display: grid; gap: 0.6rem; }
 .photo-view:not([open]) { display: none; }
 .photo-view img { inline-size: 100%; border-radius: 0.6rem; }
