@@ -14,7 +14,7 @@ def plate(name): return key(next(SRC.glob(name + '.*')), warm=1.0)
 torso = plate('torso')
 parts = {'torso': (torso, .72)}
 # The curtain of long hair on her left side sits above the arm, so the upper arm comes out from behind it as she reaches.
-HAIR = [(296, 320), (446, 320), (456, 440), (450, 560), (430, 690), (296, 700)]
+HAIR = [(290, 320), (446, 320), (456, 440), (450, 600), (440, 760), (420, 860), (290, 860)]
 if HAIR:
     dark = (torso[..., :3].max(axis=2) < 118).astype(np.uint8) * 255
     dark = np.asarray(Image.fromarray(dark).filter(ImageFilter.MaxFilter(5)).filter(ImageFilter.MinFilter(3)).filter(ImageFilter.GaussianBlur(1))) / 255

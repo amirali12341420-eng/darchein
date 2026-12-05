@@ -41,7 +41,7 @@ function palmOffset(hand: number): Point {
   return { x: dx * Math.cos(turn) - dy * Math.sin(turn), y: dx * Math.sin(turn) + dy * Math.cos(turn) };
 }
 
-export const restingArm: ArmPose = { x: 352, y: 722, hand: -42 };
+export const restingArm: ArmPose = { x: 285, y: 828, hand: -30 };
 
 export class OwnerRig {
   readonly root: Phaser.GameObjects.Container;
