@@ -17,6 +17,7 @@ import { catMove, completing, emptyBoard, outcome, tttReward, type Board } from 
 import { chestRewards, chestToday, openChest } from './game/chest';
 import { goldCentre, markNeedlePlayed, needlePlayedToday, needleRules, scoreStop } from './game/needle';
 import { grow, growthPoints, growthProgress, growthStages, stageOf, type GrowthAction } from './game/growth';
+import { canLapNap, lapNapCaption, lapNapDuration, recordLapNap, refillLapNapEnergy } from './game/lap-nap';
 import { addXp, countPet, daysTogether, levelReward, loadLevel, xpFor, xpToNext } from './game/level';
 import { addPhoto, albumLimit, deletePhoto, framePhoto, listPhotos, type Photo } from './game/album';
 import { chime, chomp, click, coin, meow, miss as missSound, pauseSound, purr, setSound, shutter, soundOn, splash, unlockSound } from './game/sound';
@@ -811,6 +812,10 @@ const kitchen = new KitchenScene({
     kittenTouched = true;
     lastActivity = Date.now();
   },
+  onLapNapTouch() {
+    kittenTouched = true;
+    lapNap?.wake.abort();
+  },
   onStroke(distance) {
     fingerPet(distance);
   },
@@ -891,6 +896,7 @@ let shownPhoto: Photo | null = null;
 async function takePhoto(caption = '', automatic = false) {
   const scene = document.querySelector<HTMLCanvasElement>('#room-view canvas');
   if (!ready || !scene) return;
+  if (!automatic && !caption && gameRoom.dataset.lapNap === 'resting') caption = lapNapCaption;
   try {
     const image = await framePhoto(scene, petName, caption.replaceAll(defaultName, petName));
     const saved = await addPhoto(image, caption.replaceAll(defaultName, petName));
@@ -1807,6 +1813,7 @@ window.setInterval(() => {
   if (!ready || busy || state.asleep || shelf || gameRoom.dataset.game || document.hidden || now < nextIdleAt || quietForTests()) return;
   if (now - lastActivity < 8_000 || document.querySelector('dialog[open]') || tutorialOpen()) return;
   nextIdleAt = now + 14_000 + Math.random() * 12_000;
+  if (tryLapNap(now)) return;
   const kind = idleKinds[Math.floor(Math.random() * idleKinds.length)]!;
   busy = true;
   gameRoom.dataset.busy = 'true';
@@ -1819,6 +1826,99 @@ window.setInterval(() => {
     renderPet();
   });
 }, 1000);
+
+// ---------------------------------------------------------------------------------------------------
+// Lap nap: a separate rest state that never sends Darchein to bed on reload.
+type LapNapRun = {
+  wake: AbortController;
+  startedAt?: number;
+  nextControl?: HTMLButtonElement;
+};
+let lapNap: LapNapRun | null = null;
+
+function tryLapNap(now: number, preview = false) {
+  if (!ready || busy || state.asleep || (room !== 'kitchen' && room !== 'bedroom')) return false;
+  if (shelf || document.querySelector('dialog[open]') || tutorialOpen()) return false;
+  const pet = catchUp(state, now);
+  if (!preview && !canLapNap(pet, room, lastActivity, now)) return false;
+
+  state = pet;
+  const run: LapNapRun = { wake: new AbortController() };
+  lapNap = run;
+  busy = true;
+  gameRoom.dataset.busy = 'true';
+  gameRoom.dataset.lapNap = 'approach';
+  void playLapNap(run, preview).catch((error: unknown) => console.error('Lap nap could not finish', error));
+  return true;
+}
+
+async function playLapNap(run: LapNapRun, preview: boolean) {
+  try {
+    const settled = await kitchen.beginLapNap(reduceMotion.matches, run.wake.signal);
+    if (settled && !run.wake.signal.aborted) {
+      const startedAt = run.startedAt = Date.now();
+      if (!preview) recordLapNap(startedAt);
+      gameRoom.dataset.lapNap = 'resting';
+      await new Promise<void>((resolve) => {
+        const tick = () => {
+          const now = Date.now();
+          updateLapNapEnergy(run, now);
+          if (!run.wake.signal.aborted && state.energy < 100 && now - startedAt < lapNapDuration) return;
+          window.clearInterval(timer);
+          run.wake.signal.removeEventListener('abort', tick);
+          resolve();
+        };
+        const timer = window.setInterval(tick, 1000);
+        run.wake.signal.addEventListener('abort', tick, { once: true });
+        tick();
+      });
+    }
+  } finally {
+    gameRoom.dataset.lapNap = 'waking';
+    try {
+      await kitchen.endLapNap(reduceMotion.matches);
+    } finally {
+      if (run.startedAt !== undefined) {
+        state = { ...state, energyAt: Date.now() };
+        savePet(state);
+      }
+      lapNap = null;
+      busy = false;
+      lastActivity = Date.now();
+      delete gameRoom.dataset.lapNap;
+      delete gameRoom.dataset.busy;
+      renderPet();
+      run.nextControl?.click();
+    }
+  }
+}
+
+function updateLapNapEnergy(run: LapNapRun, now: number) {
+  if (run.startedAt === undefined) return;
+  const previous = state.energy;
+  state = refillLapNapEnergy(state, run.startedAt, now);
+  if (state.energy !== previous) {
+    savePet(state);
+    renderPet();
+  }
+}
+
+// Keep care buttons actionable. Play the first requested action when the kitten is back on the floor.
+document.addEventListener('click', (event) => {
+  if (!lapNap || !(event.target instanceof Element)) return;
+  const button = event.target.closest('button');
+  if (!button || (!controls().includes(button) && !needRings.includes(button) && button !== wardrobeButton)) return;
+  event.preventDefault();
+  event.stopImmediatePropagation();
+  lapNap.nextControl ??= button;
+  lapNap.wake.abort();
+}, { capture: true });
+
+window.addEventListener('pagehide', () => {
+  if (lapNap && gameRoom.dataset.lapNap === 'resting') updateLapNapEnergy(lapNap, Date.now());
+});
+
+if (import.meta.env.DEV) Object.assign(window, { previewLapNap: () => tryLapNap(Date.now(), true) });
 
 // ---------------------------------------------------------------------------------------------------
 // First-run coach: one thing at a time, the thing itself lit up, the rest of the room dimmed.
